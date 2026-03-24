@@ -165,6 +165,17 @@ function renderSelectedPerson() {
     personForm.hidden = !person.can_edit;
     childForm.hidden = !person.can_edit;
     personReadonly.hidden = person.can_edit;
+
+    if (person.can_edit) {
+        treeStatus.textContent = `Selected ${person.full_name} for editing.`;
+    } else {
+        treeStatus.textContent = `Selected ${person.full_name} in view-only mode.`;
+    }
+
+    if (window.innerWidth <= 1080) {
+        const focusTarget = person.can_edit ? personForm : personReadonly;
+        focusTarget?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
 }
 
 function formDataWithAction(action, form) {
@@ -217,26 +228,6 @@ async function loadLogs() {
             <time>${escapeHtml(formatDateTime(entry.created_at))}</time>
         </article>
     `).join('');
-}
-
-async function handlePersonUpdate(event) {
-    event.preventDefault();
-    const data = formDataWithAction('update_person', event.currentTarget);
-    await apiRequest('update_person', { method: 'POST', body: data });
-    treeStatus.textContent = 'Person updated.';
-    await loadTree(Number(document.getElementById('person-id').value));
-    await loadLogs();
-}
-
-async function handleChildCreate(event) {
-    event.preventDefault();
-    const data = formDataWithAction('create_person', event.currentTarget);
-    const response = await apiRequest('create_person', { method: 'POST', body: data });
-    event.currentTarget.reset();
-    document.getElementById('child-parent-id').value = String(state.selectedId);
-    treeStatus.textContent = 'Child added.';
-    await loadTree(response.person_id);
-    await loadLogs();
 }
 
 async function handleRootCreate(event) {
@@ -303,30 +294,6 @@ document.getElementById('refresh-tree-button').addEventListener('click', async (
     try {
         await loadTree();
         await loadLogs();
-    } catch (error) {
-        treeStatus.textContent = error.message;
-    }
-});
-
-personForm.addEventListener('submit', async (event) => {
-    try {
-        await handlePersonUpdate(event);
-    } catch (error) {
-        treeStatus.textContent = error.message;
-    }
-});
-
-childForm.addEventListener('submit', async (event) => {
-    try {
-        await handleChildCreate(event);
-    } catch (error) {
-        treeStatus.textContent = error.message;
-    }
-});
-
-rootForm.addEventListener('submit', async (event) => {
-    try {
-        await handleRootCreate(event);
     } catch (error) {
         treeStatus.textContent = error.message;
     }

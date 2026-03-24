@@ -339,6 +339,7 @@ label {
 }
 
 .tree-card {
+    appearance: none;
     width: 220px;
     display: grid;
     gap: 0.35rem;
@@ -348,6 +349,7 @@ label {
     border: 1px solid rgba(39, 92, 55, 0.12);
     background: linear-gradient(180deg, #ffffff, #f4fbf0);
     box-shadow: 0 10px 24px rgba(38, 85, 47, 0.08);
+    cursor: pointer;
 }
 
 .tree-card.editable {

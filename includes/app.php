@@ -441,6 +441,29 @@ function create_person_record(PDO $pdo, array $payload, int $createdBy, ?int $pa
     return (int) $pdo->lastInsertId();
 }
 
+function update_person_record(PDO $pdo, int $personId, array $payload): void
+{
+    $statement = $pdo->prepare(
+        'UPDATE people
+         SET full_name = :full_name,
+             gender = :gender,
+             birth_date = :birth_date,
+             place_of_birth = :place_of_birth,
+             notes = :notes,
+             updated_at = :updated_at
+         WHERE id = :id'
+    );
+    $statement->execute([
+        'full_name' => $payload['full_name'],
+        'gender' => $payload['gender'],
+        'birth_date' => $payload['birth_date'],
+        'place_of_birth' => $payload['place_of_birth'],
+        'notes' => $payload['notes'],
+        'updated_at' => now_iso(),
+        'id' => $personId,
+    ]);
+}
+
 function create_share_link(PDO $pdo, int $personId, int $createdBy): array
 {
     $token = bin2hex(random_bytes(18));

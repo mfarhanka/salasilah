@@ -51,25 +51,7 @@ try {
             }
 
             $payload = validate_person_payload($_POST);
-            $statement = $pdo->prepare(
-                'UPDATE people
-                 SET full_name = :full_name,
-                     gender = :gender,
-                     birth_date = :birth_date,
-                     place_of_birth = :place_of_birth,
-                     notes = :notes,
-                     updated_at = :updated_at
-                 WHERE id = :id'
-            );
-            $statement->execute([
-                'full_name' => $payload['full_name'],
-                'gender' => $payload['gender'],
-                'birth_date' => $payload['birth_date'],
-                'place_of_birth' => $payload['place_of_birth'],
-                'notes' => $payload['notes'],
-                'updated_at' => now_iso(),
-                'id' => $personId,
-            ]);
+            update_person_record($pdo, $personId, $payload);
 
             log_activity((int) $user['id'], 'person_updated', 'person', $personId);
             json_response(['ok' => true, 'message' => 'Person updated successfully.']);

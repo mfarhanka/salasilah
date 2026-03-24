@@ -12,7 +12,25 @@ $rootFormValues = [
     'place_of_birth' => '',
     'notes' => '',
 ];
+$personFormValues = [
+    'person_id' => '',
+    'full_name' => '',
+    'gender' => '',
+    'birth_date' => '',
+    'place_of_birth' => '',
+    'notes' => '',
+];
+$childFormValues = [
+    'parent_id' => '',
+    'full_name' => '',
+    'gender' => '',
+    'birth_date' => '',
+    'place_of_birth' => '',
+    'notes' => '',
+];
 $showRootForm = false;
+$showPersonForm = false;
+$showChildForm = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['dashboard_action'] ?? '') === 'create_root') {
     verify_csrf();
@@ -38,6 +56,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['dashboard_action'
             flash('error', $exception->getMessage());
         } catch (Throwable $exception) {
             flash('error', 'Unable to create family root right now.');
+        }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['dashboard_action'] ?? '') === 'update_person') {
+    verify_csrf();
+    $showPersonForm = true;
+    $personFormValues = [
+        'person_id' => trim((string) ($_POST['person_id'] ?? '')),
+        'full_name' => trim((string) ($_POST['full_name'] ?? '')),
+        'gender' => trim((string) ($_POST['gender'] ?? '')),
+        'birth_date' => trim((string) ($_POST['birth_date'] ?? '')),
+        'place_of_birth' => trim((string) ($_POST['place_of_birth'] ?? '')),
+        'notes' => trim((string) ($_POST['notes'] ?? '')),
+    ];
+
+    $personId = (int) ($_POST['person_id'] ?? 0);
+
+    if ($personId < 1 || !can_manage_person($pdo, $user, $personId)) {
+        flash('error', 'You do not have permission to edit this person.');
+    } else {
+        try {
+            $payload = validate_person_payload($_POST);
+            update_person_record($pdo, $personId, $payload);
+            log_activity((int) $user['id'], 'person_updated', 'person', $personId, ['source' => 'dashboard_form']);
+            flash('success', 'Person updated successfully.');
+            redirect(app_url('dashboard.php'));
+        } catch (InvalidArgumentException $exception) {
+            flash('error', $exception->getMessage());
+        } catch (Throwable $exception) {
+            flash('error', 'Unable to update this person right now.');
+        }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['dashboard_action'] ?? '') === 'create_child') {
+    verify_csrf();
+    $showChildForm = true;
+    $childFormValues = [
+        'parent_id' => trim((string) ($_POST['parent_id'] ?? '')),
+        'full_name' => trim((string) ($_POST['full_name'] ?? '')),
+        'gender' => trim((string) ($_POST['gender'] ?? '')),
+        'birth_date' => trim((string) ($_POST['birth_date'] ?? '')),
+        'place_of_birth' => trim((string) ($_POST['place_of_birth'] ?? '')),
+        'notes' => trim((string) ($_POST['notes'] ?? '')),
+    ];
+
+    $parentId = (int) ($_POST['parent_id'] ?? 0);
+
+    if ($parentId < 1 || !can_add_child($pdo, $user, $parentId)) {
+        flash('error', 'You do not have permission to add a child here.');
+    } else {
+        try {
+            $payload = validate_person_payload($_POST);
+            $personId = create_person_record($pdo, $payload, (int) $user['id'], $parentId);
+            log_activity((int) $user['id'], 'person_created', 'person', $personId, ['parent_id' => $parentId, 'source' => 'dashboard_form']);
+            flash('success', 'Child added successfully.');
+            redirect(app_url('dashboard.php'));
+        } catch (InvalidArgumentException $exception) {
+            flash('error', $exception->getMessage());
+        } catch (Throwable $exception) {
+            flash('error', 'Unable to add a child right now.');
         }
     }
 }
@@ -108,36 +188,38 @@ $messages = consume_flash_messages();
 
                 <div id="share-result" class="share-result" hidden></div>
 
-                <form id="person-form" class="stack-form" hidden>
-                    <input type="hidden" name="person_id" id="person-id">
+                <form id="person-form" class="stack-form" method="post" <?= $showPersonForm ? '' : 'hidden'; ?>>
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()); ?>">
+                    <input type="hidden" name="dashboard_action" value="update_person">
+                    <input type="hidden" name="person_id" id="person-id" value="<?= e($personFormValues['person_id']); ?>">
 
                     <label>
                         <span>Full name</span>
-                        <input type="text" name="full_name" id="person-full-name" required>
+                        <input type="text" name="full_name" id="person-full-name" value="<?= e($personFormValues['full_name']); ?>" required>
                     </label>
 
                     <label>
                         <span>Gender</span>
                         <select name="gender" id="person-gender">
-                            <option value="">Not specified</option>
-                            <option value="Male">Male</option>
-                            <option value="Female">Female</option>
+                            <option value="" <?= $personFormValues['gender'] === '' ? 'selected' : ''; ?>>Not specified</option>
+                            <option value="Male" <?= $personFormValues['gender'] === 'Male' ? 'selected' : ''; ?>>Male</option>
+                            <option value="Female" <?= $personFormValues['gender'] === 'Female' ? 'selected' : ''; ?>>Female</option>
                         </select>
                     </label>
 
                     <label>
                         <span>Birth date</span>
-                        <input type="date" name="birth_date" id="person-birth-date">
+                        <input type="date" name="birth_date" id="person-birth-date" value="<?= e($personFormValues['birth_date']); ?>">
                     </label>
 
                     <label>
                         <span>Place of birth</span>
-                        <input type="text" name="place_of_birth" id="person-place-of-birth">
+                        <input type="text" name="place_of_birth" id="person-place-of-birth" value="<?= e($personFormValues['place_of_birth']); ?>">
                     </label>
 
                     <label>
                         <span>Notes</span>
-                        <textarea name="notes" id="person-notes" rows="4"></textarea>
+                        <textarea name="notes" id="person-notes" rows="4"><?= e($personFormValues['notes']); ?></textarea>
                     </label>
 
                     <div class="button-row">
@@ -150,37 +232,39 @@ $messages = consume_flash_messages();
                     <p>This branch is view-only for your account. Ask the branch owner for a share link if you need edit access.</p>
                 </div>
 
-                <form id="child-form" class="stack-form" hidden>
+                <form id="child-form" class="stack-form" method="post" <?= $showChildForm ? '' : 'hidden'; ?>>
                     <h3>Add child</h3>
-                    <input type="hidden" name="parent_id" id="child-parent-id">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()); ?>">
+                    <input type="hidden" name="dashboard_action" value="create_child">
+                    <input type="hidden" name="parent_id" id="child-parent-id" value="<?= e($childFormValues['parent_id']); ?>">
 
                     <label>
                         <span>Child name</span>
-                        <input type="text" name="full_name" id="child-full-name" required>
+                        <input type="text" name="full_name" id="child-full-name" value="<?= e($childFormValues['full_name']); ?>" required>
                     </label>
 
                     <label>
                         <span>Gender</span>
                         <select name="gender" id="child-gender">
-                            <option value="">Not specified</option>
-                            <option value="Male">Male</option>
-                            <option value="Female">Female</option>
+                            <option value="" <?= $childFormValues['gender'] === '' ? 'selected' : ''; ?>>Not specified</option>
+                            <option value="Male" <?= $childFormValues['gender'] === 'Male' ? 'selected' : ''; ?>>Male</option>
+                            <option value="Female" <?= $childFormValues['gender'] === 'Female' ? 'selected' : ''; ?>>Female</option>
                         </select>
                     </label>
 
                     <label>
                         <span>Birth date</span>
-                        <input type="date" name="birth_date" id="child-birth-date">
+                        <input type="date" name="birth_date" id="child-birth-date" value="<?= e($childFormValues['birth_date']); ?>">
                     </label>
 
                     <label>
                         <span>Place of birth</span>
-                        <input type="text" name="place_of_birth" id="child-place-of-birth">
+                        <input type="text" name="place_of_birth" id="child-place-of-birth" value="<?= e($childFormValues['place_of_birth']); ?>">
                     </label>
 
                     <label>
                         <span>Notes</span>
-                        <textarea name="notes" id="child-notes" rows="3"></textarea>
+                        <textarea name="notes" id="child-notes" rows="3"><?= e($childFormValues['notes']); ?></textarea>
                     </label>
 
                     <button type="submit" class="secondary-button">Add child</button>
