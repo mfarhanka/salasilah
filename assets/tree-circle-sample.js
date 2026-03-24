@@ -32,6 +32,17 @@ function createSvgElement(tagName, attributes = {}) {
     return element;
 }
 
+function updateNodeTransforms() {
+    const fixedSizeScale = 1 / viewportState.scale;
+    const nodeGroups = svg.querySelectorAll('.tree-node');
+
+    nodeGroups.forEach((group) => {
+        const x = Number(group.dataset.x || 0);
+        const y = Number(group.dataset.y || 0);
+        group.setAttribute('transform', `translate(${x} ${y}) scale(${fixedSizeScale})`);
+    });
+}
+
 function getLeafCount(node) {
     if (!node.children || node.children.length === 0) {
         return 1;
@@ -139,8 +150,9 @@ function renderSpouse(layer, node) {
 
     const group = createSvgElement('g', {
         class: 'tree-node spouse-node',
-        transform: `translate(${spouseX} ${spouseY})`,
     });
+    group.dataset.x = String(spouseX);
+    group.dataset.y = String(spouseY);
 
     const circle = createSvgElement('circle', {
         class: `tree-node-circle ${node.gender === 'Female' ? 'male' : 'female'}`,
@@ -171,8 +183,9 @@ function renderNodes(layer, nodes) {
     nodes.forEach((node) => {
         const group = createSvgElement('g', {
             class: 'tree-node',
-            transform: `translate(${node.x} ${node.y})`,
         });
+        group.dataset.x = String(node.x);
+        group.dataset.y = String(node.y);
 
         const circleClass = node.depth === 0
             ? 'tree-node-circle root'
@@ -247,6 +260,8 @@ function updateTransform() {
         'transform',
         `translate(${(rect.width / 2) + viewportState.translateX} ${(rect.height / 2) + viewportState.translateY}) scale(${viewportState.scale})`
     );
+
+    updateNodeTransforms();
 
     statusElement.textContent = `Scale ${viewportState.scale.toFixed(2)}x. Drag to pan, scroll to zoom.`;
 }
