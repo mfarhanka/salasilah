@@ -4,14 +4,23 @@ const svg = document.getElementById('circle-tree');
 const canvas = document.getElementById('tree-canvas');
 const statusElement = document.getElementById('tree-status');
 const toolbarButtons = document.querySelectorAll('[data-action]');
-const treeData = window.circleTreeDemoData;
+const initialTreeData = window.circleTreeDemoData;
 const nodeModal = document.getElementById('node-modal');
 const nodeModalTitle = document.getElementById('node-modal-title');
 const nodeModalMeta = document.getElementById('node-modal-meta');
 const nodeModalClose = document.getElementById('node-modal-close');
 const modalPreview = document.getElementById('modal-preview');
-const modalActionButtons = document.querySelectorAll('[data-form-target]');
-const modalForms = document.querySelectorAll('.demo-form-panel');
+const modalActionButtons = Array.from(document.querySelectorAll('[data-form-target]'));
+const modalForms = Array.from(document.querySelectorAll('.demo-form-panel'));
+const deleteFormCopy = document.getElementById('delete-form-copy');
+
+const formPanels = {
+    edit: document.querySelector('[data-form-panel="edit"]'),
+    parent: document.querySelector('[data-form-panel="parent"]'),
+    spouse: document.querySelector('[data-form-panel="spouse"]'),
+    child: document.querySelector('[data-form-panel="child"]'),
+    delete: document.querySelector('[data-form-panel="delete"]'),
+};
 
 const viewportState = {
     scale: 1,
@@ -29,6 +38,11 @@ const dragState = {
     originY: 0,
 };
 
+const state = {
+    tree: null,
+    nextId: 1,
+};
+
 let activeNodeRecord = null;
 
 function createSvgElement(tagName, attributes = {}) {
@@ -41,13 +55,172 @@ function createSvgElement(tagName, attributes = {}) {
     return element;
 }
 
-function escapeHtml(value) {
-    return String(value)
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;');
+function deepClone(value) {
+    return JSON.parse(JSON.stringify(value));
+}
+
+function normalizeGender(value) {
+    return String(value).toLowerCase() === 'female' ? 'Female' : 'Male';
+}
+
+function setStatus(message) {
+    statusElement.textContent = message;
+}
+
+function showModalMessage(message, type = 'success') {
+    modalPreview.hidden = false;
+    modalPreview.classList.toggle('error', type === 'error');
+    modalPreview.textContent = message;
+}
+
+function hideModalMessage() {
+    modalPreview.hidden = true;
+    modalPreview.classList.remove('error');
+    modalPreview.textContent = '';
+}
+
+function getHighestPersonId(node) {
+    if (!node) {
+        return 0;
+    }
+
+    let highest = Number(node.id) || 0;
+
+    node.children.forEach((child) => {
+        highest = Math.max(highest, getHighestPersonId(child));
+    });
+
+    return highest;
+}
+
+function normalizeSpouse(spouse, personGender) {
+    spouse.id = Number(spouse.id) || state.nextId++;
+    spouse.name = String(spouse.name || 'Unnamed spouse').trim();
+    spouse.gender = normalizeGender(spouse.gender || (personGender === 'Female' ? 'Male' : 'Female'));
+    spouse.year = String(spouse.year || '').trim();
+    spouse.notes = String(spouse.notes || '').trim();
+}
+
+function normalizeTree(node) {
+    node.id = Number(node.id) || state.nextId++;
+    node.name = String(node.name || 'Unnamed person').trim();
+    node.gender = normalizeGender(node.gender);
+    node.year = String(node.year || '').trim();
+    node.notes = String(node.notes || '').trim();
+    node.children = Array.isArray(node.children) ? node.children : [];
+
+    if (node.spouse) {
+        normalizeSpouse(node.spouse, node.gender);
+    }
+
+    node.children.forEach((child) => normalizeTree(child));
+}
+
+function initializeTreeState() {
+    state.tree = deepClone(initialTreeData);
+    state.nextId = getHighestPersonId(state.tree) + 1;
+    normalizeTree(state.tree);
+}
+
+function findPersonRecord(personId, node = state.tree, parent = null) {
+    if (!node) {
+        return null;
+    }
+
+    if (node.id === personId) {
+        return { person: node, parent };
+    }
+
+    for (const child of node.children) {
+        const match = findPersonRecord(personId, child, node);
+        if (match) {
+            return match;
+        }
+    }
+
+    return null;
+}
+
+function findSpouseOwner(spouseId, node = state.tree) {
+    if (!node) {
+        return null;
+    }
+
+    if (node.spouse && node.spouse.id === spouseId) {
+        return node;
+    }
+
+    for (const child of node.children) {
+        const match = findSpouseOwner(spouseId, child);
+        if (match) {
+            return match;
+        }
+    }
+
+    return null;
+}
+
+function getActiveContext(record = activeNodeRecord) {
+    if (!record) {
+        return null;
+    }
+
+    if (record.type === 'spouse') {
+        const owner = findSpouseOwner(record.spouseId);
+        if (!owner || !owner.spouse) {
+            return null;
+        }
+
+        return {
+            type: 'spouse',
+            owner,
+            entity: owner.spouse,
+        };
+    }
+
+    const match = findPersonRecord(record.personId);
+    if (!match) {
+        return null;
+    }
+
+    return {
+        type: 'person',
+        person: match.person,
+        parent: match.parent,
+        entity: match.person,
+    };
+}
+
+function createPerson(payload) {
+    return {
+        id: state.nextId++,
+        name: String(payload.full_name || 'Unnamed person').trim() || 'Unnamed person',
+        gender: normalizeGender(payload.gender || 'Male'),
+        year: String(payload.birth_year || '').trim(),
+        notes: String(payload.notes || '').trim(),
+        children: [],
+    };
+}
+
+function createSpouse(payload, linkedPersonGender) {
+    return {
+        id: state.nextId++,
+        name: String(payload.full_name || 'Unnamed spouse').trim() || 'Unnamed spouse',
+        gender: normalizeGender(payload.gender || (linkedPersonGender === 'Female' ? 'Male' : 'Female')),
+        year: String(payload.birth_year || '').trim(),
+        notes: String(payload.notes || '').trim(),
+    };
+}
+
+function setFormValue(form, name, value) {
+    const field = form?.elements.namedItem(name);
+    if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) {
+        field.value = String(value || '');
+    }
+}
+
+function getFormValue(formData, key) {
+    return String(formData.get(key) || '').trim();
 }
 
 function setActiveForm(panelName) {
@@ -58,6 +231,8 @@ function setActiveForm(panelName) {
     modalForms.forEach((form) => {
         form.classList.toggle('active', form.dataset.formPanel === panelName);
     });
+
+    hideModalMessage();
 }
 
 function getNodeMetaText(nodeRecord) {
@@ -65,22 +240,120 @@ function getNodeMetaText(nodeRecord) {
     return parts.join(' • ') || 'Family member';
 }
 
-function openNodeModal(nodeRecord, preferredPanel = 'parent') {
-    activeNodeRecord = nodeRecord;
-    nodeModalTitle.textContent = nodeRecord.name;
-    nodeModalMeta.textContent = getNodeMetaText(nodeRecord);
+function syncActionAvailability(nodeRecord) {
+    const actions = {
+        edit: true,
+        parent: nodeRecord.type === 'person',
+        spouse: nodeRecord.type === 'person',
+        child: nodeRecord.type === 'person',
+        delete: true,
+    };
 
-    modalForms.forEach((form) => {
-        form.reset();
-        const targetInput = form.querySelector('input[name="target_name"]');
-        if (targetInput) {
-            targetInput.value = nodeRecord.name;
-        }
+    modalActionButtons.forEach((button) => {
+        button.hidden = !actions[button.dataset.formTarget];
+    });
+}
+
+function populateEditForm(context) {
+    const heading = formPanels.edit.querySelector('h3');
+    const copy = formPanels.edit.querySelector('.form-copy');
+    const submitButton = formPanels.edit.querySelector('button[type="submit"]');
+    const isSpouse = context.type === 'spouse';
+
+    heading.textContent = isSpouse ? 'Edit spouse' : 'Edit family member';
+    copy.textContent = isSpouse
+        ? 'Update the selected spouse node directly in this sample tree.'
+        : 'Update the selected person directly in this sample tree.';
+    submitButton.textContent = isSpouse ? 'Save spouse changes' : 'Save changes';
+
+    setFormValue(formPanels.edit, 'full_name', context.entity.name);
+    setFormValue(formPanels.edit, 'gender', context.entity.gender);
+    setFormValue(formPanels.edit, 'birth_year', context.entity.year);
+    setFormValue(formPanels.edit, 'notes', context.entity.notes);
+}
+
+function populateParentForm() {
+    formPanels.parent.reset();
+}
+
+function populateSpouseForm(context) {
+    formPanels.spouse.reset();
+
+    const heading = formPanels.spouse.querySelector('h3');
+    const copy = formPanels.spouse.querySelector('.form-copy');
+    const submitButton = formPanels.spouse.querySelector('button[type="submit"]');
+    const spouse = context.person?.spouse || null;
+
+    heading.textContent = spouse ? 'Edit spouse' : 'Add spouse';
+    copy.textContent = spouse
+        ? 'Update the spouse linked to this person.'
+        : 'Create a spouse record linked to this person.';
+    submitButton.textContent = spouse ? 'Update spouse' : 'Add spouse';
+
+    if (spouse) {
+        setFormValue(formPanels.spouse, 'full_name', spouse.name);
+        setFormValue(formPanels.spouse, 'gender', spouse.gender);
+        setFormValue(formPanels.spouse, 'birth_year', spouse.year);
+        setFormValue(formPanels.spouse, 'notes', spouse.notes);
+        return;
+    }
+
+    setFormValue(formPanels.spouse, 'gender', context.person?.gender === 'Female' ? 'Male' : 'Female');
+}
+
+function populateChildForm() {
+    formPanels.child.reset();
+}
+
+function populateDeleteForm(context) {
+    const submitButton = formPanels.delete.querySelector('button[type="submit"]');
+
+    if (context.type === 'spouse') {
+        deleteFormCopy.textContent = 'Remove the selected spouse node from the sample tree.';
+        submitButton.disabled = false;
+        submitButton.textContent = 'Delete spouse';
+        return;
+    }
+
+    if (!context.parent) {
+        deleteFormCopy.textContent = 'The sample root stays locked so the tree always has a center node.';
+        submitButton.disabled = true;
+        submitButton.textContent = 'Root cannot be deleted';
+        return;
+    }
+
+    deleteFormCopy.textContent = 'Delete this person and the full branch below them from the sample tree.';
+    submitButton.disabled = false;
+    submitButton.textContent = 'Delete branch';
+}
+
+function openNodeModal(nodeRecord, preferredPanel = 'edit') {
+    activeNodeRecord = nodeRecord;
+
+    const context = getActiveContext(nodeRecord);
+    if (!context) {
+        return;
+    }
+
+    nodeModalTitle.textContent = context.entity.name;
+    nodeModalMeta.textContent = getNodeMetaText({
+        roleLabel: nodeRecord.roleLabel,
+        gender: context.entity.gender,
+        year: context.entity.year,
     });
 
-    modalPreview.hidden = true;
-    modalPreview.innerHTML = '';
-    setActiveForm(preferredPanel);
+    syncActionAvailability(nodeRecord);
+    populateEditForm(context);
+    populateParentForm();
+    populateSpouseForm(context);
+    populateChildForm();
+    populateDeleteForm(context);
+
+    const availablePreferredPanel = modalActionButtons.some((button) => !button.hidden && button.dataset.formTarget === preferredPanel)
+        ? preferredPanel
+        : 'edit';
+
+    setActiveForm(availablePreferredPanel);
     nodeModal.hidden = false;
     document.body.style.overflow = 'hidden';
 }
@@ -88,12 +361,11 @@ function openNodeModal(nodeRecord, preferredPanel = 'parent') {
 function closeNodeModal() {
     activeNodeRecord = null;
     nodeModal.hidden = true;
-    modalPreview.hidden = true;
-    modalPreview.innerHTML = '';
+    hideModalMessage();
     document.body.style.overflow = '';
 }
 
-function attachNodeInteraction(group, nodeRecord, preferredPanel = 'parent') {
+function attachNodeInteraction(group, nodeRecord, preferredPanel = 'edit') {
     group.dataset.nodeName = nodeRecord.name;
     group.addEventListener('pointerdown', (event) => {
         event.stopPropagation();
@@ -227,7 +499,7 @@ function renderSpouse(layer, node) {
     group.dataset.y = String(spouseY);
 
     const circle = createSvgElement('circle', {
-        class: `tree-node-circle ${node.gender === 'Female' ? 'male' : 'female'}`,
+        class: `tree-node-circle ${node.spouse.gender === 'Female' ? 'female' : 'male'}`,
         cx: 0,
         cy: 0,
         r: 24,
@@ -249,11 +521,14 @@ function renderSpouse(layer, node) {
 
     group.append(circle, label, subtitle);
     attachNodeInteraction(group, {
+        type: 'spouse',
+        spouseId: node.spouse.id,
+        personId: node.id,
         name: node.spouse.name,
-        gender: node.gender === 'Female' ? 'Male' : 'Female',
+        gender: node.spouse.gender,
         year: node.spouse.year,
         roleLabel: 'Spouse node',
-    }, 'child');
+    }, 'edit');
     layer.appendChild(group);
 }
 
@@ -292,12 +567,13 @@ function renderNodes(layer, nodes) {
 
         group.append(circle, label, subtitle);
         attachNodeInteraction(group, {
-            id: node.id,
+            type: 'person',
+            personId: node.id,
             name: node.name,
             gender: node.gender,
             year: node.year,
             roleLabel: node.depth === 0 ? 'Root person' : `Generation ${node.depth + 1}`,
-        });
+        }, 'edit');
         layer.appendChild(group);
         renderSpouse(layer, node);
     });
@@ -329,8 +605,8 @@ function getLayoutBounds(nodes) {
     });
 
     return {
-        width: maxX - minX,
-        height: maxY - minY,
+        width: Math.max(1, maxX - minX),
+        height: Math.max(1, maxY - minY),
     };
 }
 
@@ -347,8 +623,6 @@ function updateTransform() {
     );
 
     updateNodeTransforms();
-
-    statusElement.textContent = `Scale ${viewportState.scale.toFixed(2)}x. Drag to pan, scroll to zoom.`;
 }
 
 function clampScale(nextScale) {
@@ -371,6 +645,7 @@ function zoomAroundPoint(factor, originX, originY) {
     viewportState.translateY = offsetY - ((offsetY - viewportState.translateY) * ratio);
     viewportState.scale = nextScale;
     updateTransform();
+    setStatus(`Scale ${viewportState.scale.toFixed(2)}x. Drag to pan, scroll to zoom.`);
 }
 
 function fitLayout(bounds) {
@@ -383,16 +658,18 @@ function fitLayout(bounds) {
     updateTransform();
 }
 
-function renderTree() {
-    if (!svg || !canvas || !treeData) {
+function renderTree(options = {}) {
+    if (!svg || !canvas || !state.tree) {
         return;
     }
 
-    annotateTree(treeData);
-    const maxDepth = getTreeDepth(treeData);
+    const shouldFit = options.fit ?? true;
+
+    annotateTree(state.tree);
+    const maxDepth = getTreeDepth(state.tree);
     const spacing = 170;
-    assignPositions(treeData, -Math.PI / 2, (Math.PI * 3) / 2, spacing);
-    const nodes = collectNodes(treeData);
+    assignPositions(state.tree, -Math.PI / 2, (Math.PI * 3) / 2, spacing);
+    const nodes = collectNodes(state.tree);
 
     svg.replaceChildren();
     const rect = canvas.getBoundingClientRect();
@@ -411,8 +688,132 @@ function renderTree() {
     svg.appendChild(viewport);
 
     const bounds = getLayoutBounds(nodes);
-    fitLayout(bounds);
-    statusElement.textContent = `${nodes.length} people across ${maxDepth + 1} generations.`;
+    if (shouldFit) {
+        fitLayout(bounds);
+    } else {
+        updateTransform();
+    }
+
+    setStatus(`${nodes.length} people across ${maxDepth + 1} generations.`);
+}
+
+function applyEdit(formData) {
+    const context = getActiveContext();
+    if (!context) {
+        throw new Error('The selected node is no longer available.');
+    }
+
+    const fullName = getFormValue(formData, 'full_name');
+    if (!fullName) {
+        throw new Error('Full name is required.');
+    }
+
+    context.entity.name = fullName;
+    context.entity.gender = normalizeGender(getFormValue(formData, 'gender') || context.entity.gender);
+    context.entity.year = getFormValue(formData, 'birth_year');
+    context.entity.notes = getFormValue(formData, 'notes');
+
+    return `${context.type === 'spouse' ? 'Spouse' : 'Person'} updated.`;
+}
+
+function applyParentAdd(formData) {
+    const context = getActiveContext();
+    if (!context || context.type !== 'person') {
+        throw new Error('Choose a person node to add an upper level.');
+    }
+
+    const fullName = getFormValue(formData, 'full_name');
+    if (!fullName) {
+        throw new Error('Parent full name is required.');
+    }
+
+    const relationship = getFormValue(formData, 'relationship');
+    const newParent = createPerson({
+        full_name: fullName,
+        gender: relationship === 'mother' ? 'Female' : 'Male',
+        birth_year: getFormValue(formData, 'birth_year'),
+        notes: getFormValue(formData, 'notes'),
+    });
+    newParent.children = [context.person];
+
+    if (context.parent) {
+        const index = context.parent.children.findIndex((child) => child.id === context.person.id);
+        context.parent.children.splice(index, 1, newParent);
+    } else {
+        state.tree = newParent;
+    }
+
+    return `Added upper level above ${context.person.name}.`;
+}
+
+function applySpouseSave(formData) {
+    const context = getActiveContext();
+    if (!context || context.type !== 'person') {
+        throw new Error('Choose a person node to add or edit a spouse.');
+    }
+
+    const fullName = getFormValue(formData, 'full_name');
+    if (!fullName) {
+        throw new Error('Spouse full name is required.');
+    }
+
+    if (!context.person.spouse) {
+        context.person.spouse = createSpouse({
+            full_name: fullName,
+            gender: getFormValue(formData, 'gender'),
+            birth_year: getFormValue(formData, 'birth_year'),
+            notes: getFormValue(formData, 'notes'),
+        }, context.person.gender);
+        return `Added spouse for ${context.person.name}.`;
+    }
+
+    context.person.spouse.name = fullName;
+    context.person.spouse.gender = normalizeGender(getFormValue(formData, 'gender') || context.person.spouse.gender);
+    context.person.spouse.year = getFormValue(formData, 'birth_year');
+    context.person.spouse.notes = getFormValue(formData, 'notes');
+    return `Updated spouse for ${context.person.name}.`;
+}
+
+function applyChildAdd(formData) {
+    const context = getActiveContext();
+    if (!context || context.type !== 'person') {
+        throw new Error('Choose a person node to add a child.');
+    }
+
+    const fullName = getFormValue(formData, 'full_name');
+    if (!fullName) {
+        throw new Error('Child full name is required.');
+    }
+
+    context.person.children.push(createPerson({
+        full_name: fullName,
+        gender: getFormValue(formData, 'gender'),
+        birth_year: getFormValue(formData, 'birth_year'),
+        notes: getFormValue(formData, 'notes'),
+    }));
+
+    return `Added child under ${context.person.name}.`;
+}
+
+function applyDelete() {
+    const context = getActiveContext();
+    if (!context) {
+        throw new Error('The selected node is no longer available.');
+    }
+
+    if (context.type === 'spouse') {
+        const deletedName = context.entity.name;
+        context.owner.spouse = null;
+        return `Deleted spouse ${deletedName}.`;
+    }
+
+    if (!context.parent) {
+        throw new Error('The root person cannot be deleted in this sample.');
+    }
+
+    const deletedName = context.person.name;
+    context.parent.children = context.parent.children.filter((child) => child.id !== context.person.id);
+    return `Deleted ${deletedName} and that branch.`;
 }
 
 function handleToolbarAction(event) {
@@ -436,11 +837,12 @@ function handleToolbarAction(event) {
         viewportState.translateX = 0;
         viewportState.translateY = 0;
         updateTransform();
+        setStatus('View reset.');
         return;
     }
 
     if (action === 'fit') {
-        renderTree();
+        renderTree({ fit: true });
         return;
     }
 
@@ -451,7 +853,7 @@ function handleToolbarAction(event) {
 
 async function toggleFullscreen() {
     if (!document.fullscreenEnabled) {
-        statusElement.textContent = 'Fullscreen is not available in this browser.';
+        setStatus('Fullscreen is not available in this browser.');
         return;
     }
 
@@ -470,6 +872,7 @@ function syncFullscreenState() {
     }
 
     fullscreenButton.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+    renderTree({ fit: true });
 }
 
 function startDrag(event) {
@@ -489,6 +892,7 @@ function updateDrag(event) {
     viewportState.translateX = dragState.originX + (event.clientX - dragState.startX);
     viewportState.translateY = dragState.originY + (event.clientY - dragState.startY);
     updateTransform();
+    setStatus(`Scale ${viewportState.scale.toFixed(2)}x. Drag to pan, scroll to zoom.`);
 }
 
 function endDrag() {
@@ -514,13 +918,36 @@ function handleModalFormSubmit(event) {
 
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const actionType = form.dataset.formPanel;
-    const name = formData.get('full_name');
-    const targetName = formData.get('target_name');
-    const year = formData.get('birth_year');
 
-    modalPreview.hidden = false;
-    modalPreview.innerHTML = `Sample only: would add <strong>${escapeHtml(String(name || 'Unnamed person'))}</strong> as <strong>${escapeHtml(actionType)}</strong> for <strong>${escapeHtml(String(targetName || activeNodeRecord.name))}</strong>${year ? ` with year ${escapeHtml(String(year))}` : ''}.`;
+    try {
+        let message = '';
+
+        if (form.dataset.formPanel === 'edit') {
+            message = applyEdit(formData);
+        }
+
+        if (form.dataset.formPanel === 'parent') {
+            message = applyParentAdd(formData);
+        }
+
+        if (form.dataset.formPanel === 'spouse') {
+            message = applySpouseSave(formData);
+        }
+
+        if (form.dataset.formPanel === 'child') {
+            message = applyChildAdd(formData);
+        }
+
+        if (form.dataset.formPanel === 'delete') {
+            message = applyDelete();
+        }
+
+        closeNodeModal();
+        renderTree({ fit: true });
+        setStatus(message);
+    } catch (error) {
+        showModalMessage(error instanceof Error ? error.message : 'Unable to complete that action.', 'error');
+    }
 }
 
 function handleModalClick(event) {
@@ -535,6 +962,8 @@ function handleKeydown(event) {
         closeNodeModal();
     }
 }
+
+initializeTreeState();
 
 toolbarButtons.forEach((button) => {
     button.addEventListener('click', handleToolbarAction);
@@ -558,7 +987,7 @@ canvas?.addEventListener('pointerleave', endDrag);
 canvas?.addEventListener('wheel', handleWheel, { passive: false });
 document.addEventListener('fullscreenchange', syncFullscreenState);
 window.addEventListener('keydown', handleKeydown);
-window.addEventListener('resize', renderTree);
+window.addEventListener('resize', () => renderTree({ fit: true }));
 
-renderTree();
+renderTree({ fit: true });
 syncFullscreenState();

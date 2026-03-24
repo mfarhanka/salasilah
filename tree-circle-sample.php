@@ -157,16 +157,44 @@ $sampleTree = [
                 </div>
 
                 <div class="modal-action-switcher">
-                    <button type="button" class="modal-action-button active" data-form-target="parent">Add upper level</button>
+                    <button type="button" class="modal-action-button active" data-form-target="edit">Edit</button>
+                    <button type="button" class="modal-action-button" data-form-target="parent">Add upper level</button>
                     <button type="button" class="modal-action-button" data-form-target="spouse">Add spouse</button>
                     <button type="button" class="modal-action-button" data-form-target="child">Add child</button>
+                    <button type="button" class="modal-action-button danger" data-form-target="delete">Delete</button>
                 </div>
 
                 <div class="modal-form-stack">
-                    <form class="demo-form-panel active" data-form-panel="parent">
+                    <form class="demo-form-panel active" data-form-panel="edit">
+                        <h3>Edit family member</h3>
+                        <p class="form-copy">Update the selected person or spouse directly in this sample tree.</p>
+                        <div class="modal-form-grid">
+                            <label>
+                                Full name
+                                <input type="text" name="full_name" placeholder="Example: Ahmad Rahman" required>
+                            </label>
+                            <label>
+                                Gender
+                                <select name="gender">
+                                    <option value="Male">Male</option>
+                                    <option value="Female">Female</option>
+                                </select>
+                            </label>
+                            <label>
+                                Birth year
+                                <input type="text" name="birth_year" placeholder="Example: 1978">
+                            </label>
+                            <label>
+                                Notes
+                                <input type="text" name="notes" placeholder="Optional note">
+                            </label>
+                        </div>
+                        <button type="submit" class="toolbar-button">Save changes</button>
+                    </form>
+
+                    <form class="demo-form-panel" data-form-panel="parent">
                         <h3>Add upper level</h3>
-                        <p class="form-copy">Use this to mock adding a father, mother, or older generation above the selected person.</p>
-                        <input type="hidden" name="target_name">
+                        <p class="form-copy">Insert a new parent directly above the selected person in this sample tree.</p>
                         <div class="modal-form-grid">
                             <label>
                                 Parent full name
@@ -189,13 +217,12 @@ $sampleTree = [
                                 <input type="text" name="notes" placeholder="Optional branch note">
                             </label>
                         </div>
-                        <button type="submit" class="toolbar-button">Preview parent action</button>
+                        <button type="submit" class="toolbar-button">Add upper level</button>
                     </form>
 
                     <form class="demo-form-panel" data-form-panel="spouse">
                         <h3>Add spouse</h3>
-                        <p class="form-copy">Use this to mock linking a husband or wife to the selected family member.</p>
-                        <input type="hidden" name="target_name">
+                        <p class="form-copy">Create or replace a spouse record linked to the selected person.</p>
                         <div class="modal-form-grid">
                             <label>
                                 Spouse full name
@@ -204,8 +231,8 @@ $sampleTree = [
                             <label>
                                 Gender
                                 <select name="gender">
-                                    <option value="female">Female</option>
-                                    <option value="male">Male</option>
+                                    <option value="Female">Female</option>
+                                    <option value="Male">Male</option>
                                 </select>
                             </label>
                             <label>
@@ -217,13 +244,12 @@ $sampleTree = [
                                 <input type="text" name="notes" placeholder="Optional spouse note">
                             </label>
                         </div>
-                        <button type="submit" class="toolbar-button">Preview spouse action</button>
+                        <button type="submit" class="toolbar-button">Save spouse</button>
                     </form>
 
                     <form class="demo-form-panel" data-form-panel="child">
                         <h3>Add child</h3>
-                        <p class="form-copy">Use this to mock adding a child below the selected node in the radial layout.</p>
-                        <input type="hidden" name="target_name">
+                        <p class="form-copy">Add a new child directly below the selected person.</p>
                         <div class="modal-form-grid">
                             <label>
                                 Child full name
@@ -232,8 +258,8 @@ $sampleTree = [
                             <label>
                                 Gender
                                 <select name="gender">
-                                    <option value="female">Female</option>
-                                    <option value="male">Male</option>
+                                    <option value="Female">Female</option>
+                                    <option value="Male">Male</option>
                                 </select>
                             </label>
                             <label>
@@ -245,7 +271,13 @@ $sampleTree = [
                                 <input type="text" name="notes" placeholder="Optional branch note">
                             </label>
                         </div>
-                        <button type="submit" class="toolbar-button">Preview child action</button>
+                        <button type="submit" class="toolbar-button">Add child</button>
+                    </form>
+
+                    <form class="demo-form-panel" data-form-panel="delete">
+                        <h3>Delete from sample tree</h3>
+                        <p class="form-copy" id="delete-form-copy">Remove the selected item from the sample tree.</p>
+                        <button type="submit" class="toolbar-button danger">Delete selected item</button>
                     </form>
                 </div>
 
