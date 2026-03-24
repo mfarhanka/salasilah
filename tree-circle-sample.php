@@ -110,6 +110,7 @@ $sampleTree = [
                     <button type="button" class="toolbar-button" data-action="zoom-out">Zoom out</button>
                     <button type="button" class="toolbar-button" data-action="fit">Fit</button>
                     <button type="button" class="toolbar-button" data-action="reset">Reset</button>
+                    <button type="button" class="toolbar-button" data-action="fullscreen">Full screen</button>
                 </div>
                 <p class="stage-hint">Scroll to zoom. Drag the canvas to pan.</p>
             </div>

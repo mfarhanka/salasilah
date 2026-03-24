@@ -441,7 +441,35 @@ function handleToolbarAction(event) {
 
     if (action === 'fit') {
         renderTree();
+        return;
     }
+
+    if (action === 'fullscreen') {
+        toggleFullscreen();
+    }
+}
+
+async function toggleFullscreen() {
+    if (!document.fullscreenEnabled) {
+        statusElement.textContent = 'Fullscreen is not available in this browser.';
+        return;
+    }
+
+    if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        return;
+    }
+
+    await canvas.requestFullscreen();
+}
+
+function syncFullscreenState() {
+    const fullscreenButton = document.querySelector('[data-action="fullscreen"]');
+    if (!fullscreenButton) {
+        return;
+    }
+
+    fullscreenButton.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
 }
 
 function startDrag(event) {
@@ -528,7 +556,9 @@ window.addEventListener('pointermove', updateDrag);
 window.addEventListener('pointerup', endDrag);
 canvas?.addEventListener('pointerleave', endDrag);
 canvas?.addEventListener('wheel', handleWheel, { passive: false });
+document.addEventListener('fullscreenchange', syncFullscreenState);
 window.addEventListener('keydown', handleKeydown);
 window.addEventListener('resize', renderTree);
 
 renderTree();
+syncFullscreenState();
