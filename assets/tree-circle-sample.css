@@ -1,0 +1,324 @@
+:root {
+    --demo-bg: #f6f1e7;
+    --demo-bg-strong: #efe3ce;
+    --demo-surface: rgba(255, 251, 244, 0.92);
+    --demo-surface-strong: #fffaf2;
+    --demo-text: #2f2419;
+    --demo-muted: #72604e;
+    --demo-line: rgba(116, 86, 51, 0.22);
+    --demo-accent: #b0572f;
+    --demo-accent-strong: #7a3515;
+    --demo-female: #dd8b73;
+    --demo-male: #507f72;
+    --demo-root: #d7a543;
+    --demo-shadow: 0 24px 60px rgba(88, 56, 25, 0.14);
+    --demo-radius-xl: 30px;
+    --demo-radius-lg: 22px;
+    --demo-radius-md: 16px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    min-height: 100%;
+}
+
+body.circle-demo-body {
+    font-family: "Segoe UI Variable Text", "Trebuchet MS", sans-serif;
+    color: var(--demo-text);
+    background:
+        radial-gradient(circle at top left, rgba(215, 165, 67, 0.16), transparent 22%),
+        radial-gradient(circle at 90% 18%, rgba(176, 87, 47, 0.12), transparent 18%),
+        linear-gradient(180deg, #fffaf3 0%, var(--demo-bg) 100%);
+}
+
+.circle-demo-shell {
+    width: min(1400px, calc(100% - 2rem));
+    margin: 0 auto;
+    padding: 1.4rem 0 2rem;
+    display: grid;
+    gap: 1rem;
+}
+
+.circle-demo-copy,
+.circle-demo-stage {
+    background: var(--demo-surface);
+    border: 1px solid rgba(95, 69, 38, 0.08);
+    border-radius: var(--demo-radius-xl);
+    box-shadow: var(--demo-shadow);
+    backdrop-filter: blur(10px);
+}
+
+.circle-demo-copy {
+    padding: 1.4rem 1.6rem;
+    display: grid;
+    gap: 0.8rem;
+}
+
+.circle-demo-copy h1,
+.tree-legend h2 {
+    margin: 0;
+    font-family: "Palatino Linotype", Georgia, serif;
+}
+
+.circle-demo-copy h1 {
+    font-size: clamp(2.2rem, 4vw, 4rem);
+    line-height: 0.94;
+}
+
+.demo-eyebrow {
+    margin: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    font-size: 0.72rem;
+    color: var(--demo-accent);
+}
+
+.demo-lead,
+.stage-hint,
+.tree-status,
+.tree-legend li,
+.legend-swatch-row {
+    color: var(--demo-muted);
+}
+
+.demo-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.demo-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.8rem 1.1rem;
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--demo-accent), var(--demo-accent-strong));
+    color: #fffaf4;
+    text-decoration: none;
+    box-shadow: 0 14px 28px rgba(122, 53, 21, 0.16);
+}
+
+.demo-link.muted {
+    background: rgba(176, 87, 47, 0.08);
+    color: var(--demo-accent-strong);
+    box-shadow: none;
+}
+
+.circle-demo-stage {
+    padding: 1rem;
+    display: grid;
+    gap: 1rem;
+}
+
+.stage-toolbar,
+.toolbar-group,
+.legend-swatch-row {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+}
+
+.stage-toolbar {
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+
+.toolbar-group {
+    flex-wrap: wrap;
+}
+
+.toolbar-button {
+    border: 0;
+    border-radius: 999px;
+    min-height: 42px;
+    padding: 0.72rem 1rem;
+    background: var(--demo-surface-strong);
+    color: var(--demo-text);
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(95, 69, 38, 0.12);
+    transition: transform 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.toolbar-button:hover {
+    transform: translateY(-1px);
+    box-shadow: inset 0 0 0 1px rgba(95, 69, 38, 0.18), 0 10px 24px rgba(95, 69, 38, 0.08);
+}
+
+.tree-canvas-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) 290px;
+    gap: 1rem;
+    align-items: stretch;
+}
+
+.tree-canvas,
+.tree-legend {
+    min-height: 72vh;
+    border-radius: var(--demo-radius-lg);
+}
+
+.tree-canvas {
+    position: relative;
+    overflow: hidden;
+    background:
+        radial-gradient(circle at center, rgba(215, 165, 67, 0.1), transparent 0 24%, rgba(0, 0, 0, 0) 24%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(246, 236, 220, 0.86));
+    border: 1px solid rgba(95, 69, 38, 0.09);
+    cursor: grab;
+}
+
+.tree-canvas.is-dragging {
+    cursor: grabbing;
+}
+
+.circle-tree {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.tree-legend {
+    padding: 1.25rem;
+    background: var(--demo-surface-strong);
+    border: 1px solid rgba(95, 69, 38, 0.08);
+    display: grid;
+    align-content: start;
+    gap: 0.8rem;
+}
+
+.tree-legend ul {
+    margin: 0;
+    padding-left: 1.1rem;
+    display: grid;
+    gap: 0.4rem;
+}
+
+.legend-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--demo-line);
+}
+
+.legend-swatch.root {
+    background: var(--demo-root);
+}
+
+.legend-swatch.female {
+    background: var(--demo-female);
+}
+
+.legend-swatch.male {
+    background: var(--demo-male);
+}
+
+.tree-status {
+    margin: 0.5rem 0 0;
+    padding-top: 0.7rem;
+    border-top: 1px solid rgba(95, 69, 38, 0.1);
+}
+
+.tree-node text {
+    pointer-events: none;
+}
+
+.tree-node-circle {
+    stroke: rgba(73, 49, 21, 0.28);
+    stroke-width: 2;
+}
+
+.tree-node-circle.root {
+    fill: var(--demo-root);
+}
+
+.tree-node-circle.female {
+    fill: var(--demo-female);
+}
+
+.tree-node-circle.male {
+    fill: var(--demo-male);
+}
+
+.tree-node-label {
+    font: 600 14px/1.2 "Segoe UI Variable Text", "Trebuchet MS", sans-serif;
+    fill: var(--demo-text);
+    text-anchor: middle;
+}
+
+.tree-node-subtitle {
+    font: 12px/1.2 "Segoe UI Variable Text", "Trebuchet MS", sans-serif;
+    fill: var(--demo-muted);
+    text-anchor: middle;
+}
+
+.tree-link {
+    fill: none;
+    stroke: rgba(88, 60, 28, 0.42);
+    stroke-width: 2.4;
+}
+
+.spouse-link {
+    fill: none;
+    stroke: rgba(176, 87, 47, 0.5);
+    stroke-width: 1.9;
+    stroke-dasharray: 8 6;
+}
+
+.generation-ring {
+    fill: none;
+    stroke: rgba(122, 53, 21, 0.08);
+    stroke-width: 1.2;
+}
+
+.generation-label {
+    font: 12px/1.2 "Segoe UI Variable Text", "Trebuchet MS", sans-serif;
+    fill: rgba(122, 53, 21, 0.54);
+    text-anchor: middle;
+}
+
+@media (max-width: 1080px) {
+    .tree-canvas-card {
+        grid-template-columns: 1fr;
+    }
+
+    .tree-canvas,
+    .tree-legend {
+        min-height: 60vh;
+    }
+}
+
+@media (max-width: 680px) {
+    .circle-demo-shell {
+        width: min(100% - 1rem, 1400px);
+        padding-top: 0.5rem;
+    }
+
+    .circle-demo-copy,
+    .circle-demo-stage,
+    .tree-legend {
+        padding: 1rem;
+    }
+
+    .tree-canvas {
+        min-height: 58vh;
+    }
+
+    .stage-toolbar {
+        align-items: stretch;
+    }
+
+    .toolbar-group {
+        width: 100%;
+    }
+
+    .toolbar-button {
+        flex: 1 1 calc(50% - 0.35rem);
+    }
+}
