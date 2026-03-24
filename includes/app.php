@@ -420,6 +420,27 @@ function validate_person_payload(array $input): array
     ];
 }
 
+function create_person_record(PDO $pdo, array $payload, int $createdBy, ?int $parentId): int
+{
+    $statement = $pdo->prepare(
+        'INSERT INTO people (full_name, gender, birth_date, place_of_birth, notes, parent_id, created_by, created_at, updated_at)
+         VALUES (:full_name, :gender, :birth_date, :place_of_birth, :notes, :parent_id, :created_by, :created_at, :updated_at)'
+    );
+    $statement->execute([
+        'full_name' => $payload['full_name'],
+        'gender' => $payload['gender'],
+        'birth_date' => $payload['birth_date'],
+        'place_of_birth' => $payload['place_of_birth'],
+        'notes' => $payload['notes'],
+        'parent_id' => $parentId,
+        'created_by' => $createdBy,
+        'created_at' => now_iso(),
+        'updated_at' => now_iso(),
+    ]);
+
+    return (int) $pdo->lastInsertId();
+}
+
 function create_share_link(PDO $pdo, int $personId, int $createdBy): array
 {
     $token = bin2hex(random_bytes(18));

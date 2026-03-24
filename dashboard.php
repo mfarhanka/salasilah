@@ -4,6 +4,44 @@ declare(strict_types=1);
 require __DIR__ . '/includes/app.php';
 
 $user = require_login();
+$pdo = db();
+$rootFormValues = [
+    'full_name' => '',
+    'gender' => '',
+    'birth_date' => '',
+    'place_of_birth' => '',
+    'notes' => '',
+];
+$showRootForm = false;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['dashboard_action'] ?? '') === 'create_root') {
+    verify_csrf();
+    $showRootForm = true;
+    $rootFormValues = [
+        'full_name' => trim((string) ($_POST['full_name'] ?? '')),
+        'gender' => trim((string) ($_POST['gender'] ?? '')),
+        'birth_date' => trim((string) ($_POST['birth_date'] ?? '')),
+        'place_of_birth' => trim((string) ($_POST['place_of_birth'] ?? '')),
+        'notes' => trim((string) ($_POST['notes'] ?? '')),
+    ];
+
+    if (!is_admin($user)) {
+        flash('error', 'Only administrators can create a family root.');
+    } else {
+        try {
+            $payload = validate_person_payload($_POST);
+            $personId = create_person_record($pdo, $payload, (int) $user['id'], null);
+            log_activity((int) $user['id'], 'person_created', 'person', $personId, ['parent_id' => null, 'source' => 'dashboard_form']);
+            flash('success', 'Family root created successfully.');
+            redirect(app_url('dashboard.php'));
+        } catch (InvalidArgumentException $exception) {
+            flash('error', $exception->getMessage());
+        } catch (Throwable $exception) {
+            flash('error', 'Unable to create family root right now.');
+        }
+    }
+}
+
 $messages = consume_flash_messages();
 ?>
 <!DOCTYPE html>
@@ -148,35 +186,37 @@ $messages = consume_flash_messages();
                     <button type="submit" class="secondary-button">Add child</button>
                 </form>
 
-                <form id="root-form" class="stack-form" hidden>
+                <form id="root-form" class="stack-form" method="post" <?= $showRootForm ? '' : 'hidden'; ?>>
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()); ?>">
+                    <input type="hidden" name="dashboard_action" value="create_root">
                     <h3>Add family root</h3>
                     <label>
                         <span>Root name</span>
-                        <input type="text" name="full_name" id="root-full-name" required>
+                        <input type="text" name="full_name" id="root-full-name" value="<?= e($rootFormValues['full_name']); ?>" required>
                     </label>
 
                     <label>
                         <span>Gender</span>
                         <select name="gender" id="root-gender">
-                            <option value="">Not specified</option>
-                            <option value="Male">Male</option>
-                            <option value="Female">Female</option>
+                            <option value="" <?= $rootFormValues['gender'] === '' ? 'selected' : ''; ?>>Not specified</option>
+                            <option value="Male" <?= $rootFormValues['gender'] === 'Male' ? 'selected' : ''; ?>>Male</option>
+                            <option value="Female" <?= $rootFormValues['gender'] === 'Female' ? 'selected' : ''; ?>>Female</option>
                         </select>
                     </label>
 
                     <label>
                         <span>Birth date</span>
-                        <input type="date" name="birth_date" id="root-birth-date">
+                        <input type="date" name="birth_date" id="root-birth-date" value="<?= e($rootFormValues['birth_date']); ?>">
                     </label>
 
                     <label>
                         <span>Place of birth</span>
-                        <input type="text" name="place_of_birth" id="root-place-of-birth">
+                        <input type="text" name="place_of_birth" id="root-place-of-birth" value="<?= e($rootFormValues['place_of_birth']); ?>">
                     </label>
 
                     <label>
                         <span>Notes</span>
-                        <textarea name="notes" id="root-notes" rows="3"></textarea>
+                        <textarea name="notes" id="root-notes" rows="3"><?= e($rootFormValues['notes']); ?></textarea>
                     </label>
 
                     <button type="submit" class="secondary-button">Create root</button>

@@ -382,6 +382,12 @@ label {
     color: var(--muted);
 }
 
+.empty-tree-state {
+    display: grid;
+    gap: 0.9rem;
+    justify-items: start;
+}
+
 .share-result {
     margin-bottom: 1rem;
     padding: 1rem;

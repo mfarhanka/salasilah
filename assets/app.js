@@ -17,6 +17,20 @@ const rootForm = document.getElementById('root-form');
 const shareResult = document.getElementById('share-result');
 const logContainer = document.getElementById('log-container');
 
+function showRootForm(scrollIntoView = true) {
+    if (!rootForm) {
+        return;
+    }
+
+    rootForm.hidden = false;
+
+    if (scrollIntoView) {
+        rootForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    document.getElementById('root-full-name')?.focus();
+}
+
 async function apiRequest(action, options = {}) {
     const method = options.method || 'GET';
     const url = new URL(config.apiUrl, window.location.href);
@@ -52,7 +66,17 @@ function renderTree() {
     treeContainer.innerHTML = '';
 
     if (state.tree.length === 0) {
-        treeContainer.innerHTML = '<div class="empty-state"><p>No family members yet. Use Add family root to start the tree.</p></div>';
+        treeContainer.innerHTML = `
+            <div class="empty-state empty-tree-state">
+                <p>No family members yet. Create the first family root to start the tree.</p>
+                ${state.isAdmin ? '<button type="button" class="secondary-button" id="empty-add-root-button">Create first family root</button>' : ''}
+            </div>
+        `;
+
+        document.getElementById('empty-add-root-button')?.addEventListener('click', () => {
+            showRootForm();
+        });
+
         return;
     }
 
@@ -167,6 +191,11 @@ async function loadTree(preferredId = null) {
 
     renderTree();
     renderSelectedPerson();
+
+    if (state.isAdmin && state.flat.size === 0) {
+        showRootForm(false);
+    }
+
     treeStatus.textContent = `${state.flat.size} family member${state.flat.size === 1 ? '' : 's'} loaded.`;
 }
 
@@ -216,6 +245,7 @@ async function handleRootCreate(event) {
     data.append('parent_id', '');
     const response = await apiRequest('create_person', { method: 'POST', body: data });
     event.currentTarget.reset();
+    rootForm.hidden = true;
     treeStatus.textContent = 'Family root added.';
     await loadTree(response.person_id);
     await loadLogs();
@@ -311,7 +341,12 @@ document.getElementById('share-branch-button').addEventListener('click', async (
 });
 
 document.getElementById('add-root-button')?.addEventListener('click', () => {
-    rootForm.hidden = !rootForm.hidden;
+    if (rootForm.hidden) {
+        showRootForm();
+        return;
+    }
+
+    rootForm.hidden = true;
 });
 
 (async function init() {

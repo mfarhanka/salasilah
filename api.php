@@ -34,23 +34,7 @@ try {
             }
 
             $payload = validate_person_payload($_POST);
-            $statement = $pdo->prepare(
-                'INSERT INTO people (full_name, gender, birth_date, place_of_birth, notes, parent_id, created_by, created_at, updated_at)
-                 VALUES (:full_name, :gender, :birth_date, :place_of_birth, :notes, :parent_id, :created_by, :created_at, :updated_at)'
-            );
-            $statement->execute([
-                'full_name' => $payload['full_name'],
-                'gender' => $payload['gender'],
-                'birth_date' => $payload['birth_date'],
-                'place_of_birth' => $payload['place_of_birth'],
-                'notes' => $payload['notes'],
-                'parent_id' => $parentId,
-                'created_by' => (int) $user['id'],
-                'created_at' => now_iso(),
-                'updated_at' => now_iso(),
-            ]);
-
-            $personId = (int) $pdo->lastInsertId();
+            $personId = create_person_record($pdo, $payload, (int) $user['id'], $parentId);
             log_activity((int) $user['id'], 'person_created', 'person', $personId, ['parent_id' => $parentId]);
 
             json_response([
