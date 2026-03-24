@@ -5,6 +5,7 @@ require __DIR__ . '/includes/app.php';
 
 $user = require_login();
 $pdo = db();
+$initialSelectedId = isset($_GET['selected']) ? max(0, (int) $_GET['selected']) : null;
 $rootFormValues = [
     'full_name' => '',
     'gender' => '',
@@ -28,9 +29,27 @@ $childFormValues = [
     'place_of_birth' => '',
     'notes' => '',
 ];
+$spouseFormValues = [
+    'person_id' => '',
+    'full_name' => '',
+    'gender' => '',
+    'birth_date' => '',
+    'place_of_birth' => '',
+    'notes' => '',
+];
+$parentFormValues = [
+    'child_id' => '',
+    'full_name' => '',
+    'gender' => '',
+    'birth_date' => '',
+    'place_of_birth' => '',
+    'notes' => '',
+];
 $showRootForm = false;
 $showPersonForm = false;
 $showChildForm = false;
+$showSpouseForm = false;
+$showParentForm = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['dashboard_action'] ?? '') === 'create_root') {
     verify_csrf();
@@ -51,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['dashboard_action'
             $personId = create_person_record($pdo, $payload, (int) $user['id'], null);
             log_activity((int) $user['id'], 'person_created', 'person', $personId, ['parent_id' => null, 'source' => 'dashboard_form']);
             flash('success', 'Family root created successfully.');
-            redirect(app_url('dashboard.php'));
+            redirect(app_url('dashboard.php?selected=' . $personId));
         } catch (InvalidArgumentException $exception) {
             flash('error', $exception->getMessage());
         } catch (Throwable $exception) {
@@ -82,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['dashboard_action'
             update_person_record($pdo, $personId, $payload);
             log_activity((int) $user['id'], 'person_updated', 'person', $personId, ['source' => 'dashboard_form']);
             flash('success', 'Person updated successfully.');
-            redirect(app_url('dashboard.php'));
+            redirect(app_url('dashboard.php?selected=' . $personId));
         } catch (InvalidArgumentException $exception) {
             flash('error', $exception->getMessage());
         } catch (Throwable $exception) {
@@ -113,11 +132,73 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['dashboard_action'
             $personId = create_person_record($pdo, $payload, (int) $user['id'], $parentId);
             log_activity((int) $user['id'], 'person_created', 'person', $personId, ['parent_id' => $parentId, 'source' => 'dashboard_form']);
             flash('success', 'Child added successfully.');
-            redirect(app_url('dashboard.php'));
+            redirect(app_url('dashboard.php?selected=' . $parentId));
         } catch (InvalidArgumentException $exception) {
             flash('error', $exception->getMessage());
         } catch (Throwable $exception) {
             flash('error', 'Unable to add a child right now.');
+        }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['dashboard_action'] ?? '') === 'create_spouse') {
+    verify_csrf();
+    $showSpouseForm = true;
+    $spouseFormValues = [
+        'person_id' => trim((string) ($_POST['person_id'] ?? '')),
+        'full_name' => trim((string) ($_POST['full_name'] ?? '')),
+        'gender' => trim((string) ($_POST['gender'] ?? '')),
+        'birth_date' => trim((string) ($_POST['birth_date'] ?? '')),
+        'place_of_birth' => trim((string) ($_POST['place_of_birth'] ?? '')),
+        'notes' => trim((string) ($_POST['notes'] ?? '')),
+    ];
+
+    $personId = (int) ($_POST['person_id'] ?? 0);
+
+    if ($personId < 1 || !can_manage_person($pdo, $user, $personId)) {
+        flash('error', 'You do not have permission to add a spouse here.');
+    } else {
+        try {
+            $payload = validate_person_payload($_POST);
+            $spouseId = create_spouse_for_person($pdo, $personId, $payload, (int) $user['id']);
+            log_activity((int) $user['id'], 'spouse_created', 'person', $spouseId, ['linked_person_id' => $personId, 'source' => 'dashboard_form']);
+            flash('success', 'Spouse linked successfully.');
+            redirect(app_url('dashboard.php?selected=' . $personId));
+        } catch (InvalidArgumentException $exception) {
+            flash('error', $exception->getMessage());
+        } catch (Throwable $exception) {
+            flash('error', 'Unable to add a spouse right now.');
+        }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['dashboard_action'] ?? '') === 'create_parent') {
+    verify_csrf();
+    $showParentForm = true;
+    $parentFormValues = [
+        'child_id' => trim((string) ($_POST['child_id'] ?? '')),
+        'full_name' => trim((string) ($_POST['full_name'] ?? '')),
+        'gender' => trim((string) ($_POST['gender'] ?? '')),
+        'birth_date' => trim((string) ($_POST['birth_date'] ?? '')),
+        'place_of_birth' => trim((string) ($_POST['place_of_birth'] ?? '')),
+        'notes' => trim((string) ($_POST['notes'] ?? '')),
+    ];
+
+    $childId = (int) ($_POST['child_id'] ?? 0);
+
+    if ($childId < 1 || !can_manage_person($pdo, $user, $childId)) {
+        flash('error', 'You do not have permission to add a parent above this person.');
+    } else {
+        try {
+            $payload = validate_person_payload($_POST);
+            $parentId = create_parent_above_person($pdo, $childId, $payload, (int) $user['id']);
+            log_activity((int) $user['id'], 'parent_created', 'person', $parentId, ['child_id' => $childId, 'source' => 'dashboard_form']);
+            flash('success', 'Parent added successfully. Select the new parent to continue upward.');
+            redirect(app_url('dashboard.php?selected=' . $parentId));
+        } catch (InvalidArgumentException $exception) {
+            flash('error', $exception->getMessage());
+        } catch (Throwable $exception) {
+            flash('error', 'Unable to add a parent right now.');
         }
     }
 }
@@ -187,6 +268,7 @@ $messages = consume_flash_messages();
                 </div>
 
                 <div id="share-result" class="share-result" hidden></div>
+                <div id="relationship-summary" class="relationship-summary empty-state" hidden></div>
 
                 <form id="person-form" class="stack-form" method="post" <?= $showPersonForm ? '' : 'hidden'; ?>>
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()); ?>">
@@ -270,6 +352,82 @@ $messages = consume_flash_messages();
                     <button type="submit" class="secondary-button">Add child</button>
                 </form>
 
+                <form id="spouse-form" class="stack-form" method="post" <?= $showSpouseForm ? '' : 'hidden'; ?>>
+                    <h3>Add spouse</h3>
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()); ?>">
+                    <input type="hidden" name="dashboard_action" value="create_spouse">
+                    <input type="hidden" name="person_id" id="spouse-person-id" value="<?= e($spouseFormValues['person_id']); ?>">
+
+                    <label>
+                        <span>Spouse name</span>
+                        <input type="text" name="full_name" id="spouse-full-name" value="<?= e($spouseFormValues['full_name']); ?>" required>
+                    </label>
+
+                    <label>
+                        <span>Gender</span>
+                        <select name="gender" id="spouse-gender">
+                            <option value="" <?= $spouseFormValues['gender'] === '' ? 'selected' : ''; ?>>Not specified</option>
+                            <option value="Male" <?= $spouseFormValues['gender'] === 'Male' ? 'selected' : ''; ?>>Male</option>
+                            <option value="Female" <?= $spouseFormValues['gender'] === 'Female' ? 'selected' : ''; ?>>Female</option>
+                        </select>
+                    </label>
+
+                    <label>
+                        <span>Birth date</span>
+                        <input type="date" name="birth_date" id="spouse-birth-date" value="<?= e($spouseFormValues['birth_date']); ?>">
+                    </label>
+
+                    <label>
+                        <span>Place of birth</span>
+                        <input type="text" name="place_of_birth" id="spouse-place-of-birth" value="<?= e($spouseFormValues['place_of_birth']); ?>">
+                    </label>
+
+                    <label>
+                        <span>Notes</span>
+                        <textarea name="notes" id="spouse-notes" rows="3"><?= e($spouseFormValues['notes']); ?></textarea>
+                    </label>
+
+                    <button type="submit" class="secondary-button">Add spouse</button>
+                </form>
+
+                <form id="parent-form" class="stack-form" method="post" <?= $showParentForm ? '' : 'hidden'; ?>>
+                    <h3>Add parent above</h3>
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()); ?>">
+                    <input type="hidden" name="dashboard_action" value="create_parent">
+                    <input type="hidden" name="child_id" id="parent-child-id" value="<?= e($parentFormValues['child_id']); ?>">
+
+                    <label>
+                        <span>Parent name</span>
+                        <input type="text" name="full_name" id="parent-full-name" value="<?= e($parentFormValues['full_name']); ?>" required>
+                    </label>
+
+                    <label>
+                        <span>Gender</span>
+                        <select name="gender" id="parent-gender">
+                            <option value="" <?= $parentFormValues['gender'] === '' ? 'selected' : ''; ?>>Not specified</option>
+                            <option value="Male" <?= $parentFormValues['gender'] === 'Male' ? 'selected' : ''; ?>>Male</option>
+                            <option value="Female" <?= $parentFormValues['gender'] === 'Female' ? 'selected' : ''; ?>>Female</option>
+                        </select>
+                    </label>
+
+                    <label>
+                        <span>Birth date</span>
+                        <input type="date" name="birth_date" id="parent-birth-date" value="<?= e($parentFormValues['birth_date']); ?>">
+                    </label>
+
+                    <label>
+                        <span>Place of birth</span>
+                        <input type="text" name="place_of_birth" id="parent-place-of-birth" value="<?= e($parentFormValues['place_of_birth']); ?>">
+                    </label>
+
+                    <label>
+                        <span>Notes</span>
+                        <textarea name="notes" id="parent-notes" rows="3"><?= e($parentFormValues['notes']); ?></textarea>
+                    </label>
+
+                    <button type="submit" class="secondary-button">Add parent above</button>
+                </form>
+
                 <form id="root-form" class="stack-form" method="post" <?= $showRootForm ? '' : 'hidden'; ?>>
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()); ?>">
                     <input type="hidden" name="dashboard_action" value="create_root">
@@ -324,6 +482,7 @@ $messages = consume_flash_messages();
             apiUrl: <?= json_encode(app_url('api.php'), JSON_UNESCAPED_SLASHES); ?>,
             csrfToken: <?= json_encode(csrf_token(), JSON_UNESCAPED_SLASHES); ?>,
             currentUser: <?= json_encode(['id' => (int) $user['id'], 'is_admin' => is_admin($user)], JSON_UNESCAPED_SLASHES); ?>,
+            initialSelectedId: <?= json_encode($initialSelectedId, JSON_UNESCAPED_SLASHES); ?>,
         };
     </script>
     <script src="<?= e(app_url('assets/app.js')); ?>" defer></script>

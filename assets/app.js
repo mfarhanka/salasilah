@@ -3,7 +3,7 @@ const config = window.salasilahConfig;
 const state = {
     tree: [],
     flat: new Map(),
-    selectedId: null,
+    selectedId: Number(config.initialSelectedId) || null,
     isAdmin: Boolean(config.currentUser.is_admin),
 };
 
@@ -14,7 +14,10 @@ const personForm = document.getElementById('person-form');
 const personReadonly = document.getElementById('person-readonly');
 const childForm = document.getElementById('child-form');
 const rootForm = document.getElementById('root-form');
+const spouseForm = document.getElementById('spouse-form');
+const parentForm = document.getElementById('parent-form');
 const shareResult = document.getElementById('share-result');
+const relationshipSummary = document.getElementById('relationship-summary');
 const logContainer = document.getElementById('log-container');
 
 function showRootForm(scrollIntoView = true) {
@@ -103,6 +106,7 @@ function renderNode(node) {
     card.innerHTML = `
         <span class="tree-card-name">${escapeHtml(node.full_name)}</span>
         <span class="tree-card-meta">${renderMeta(node)}</span>
+        ${node.spouse_name ? `<span class="tree-card-meta">Spouse: ${escapeHtml(node.spouse_name)}</span>` : ''}
         <span class="tree-card-badge">${node.can_edit ? 'Editable branch' : 'View only'}</span>
     `;
     card.addEventListener('click', () => selectPerson(node.id));
@@ -134,6 +138,9 @@ function renderMeta(node) {
 
 function selectPerson(personId) {
     state.selectedId = personId;
+    const url = new URL(window.location.href);
+    url.searchParams.set('selected', String(personId));
+    window.history.replaceState({}, '', url);
     renderTree();
     renderSelectedPerson();
 }
@@ -145,7 +152,10 @@ function renderSelectedPerson() {
         detailTitle.textContent = 'No person selected';
         personForm.hidden = true;
         childForm.hidden = true;
+        spouseForm.hidden = true;
+        parentForm.hidden = true;
         personReadonly.hidden = true;
+        relationshipSummary.hidden = true;
         return;
     }
 
@@ -161,10 +171,21 @@ function renderSelectedPerson() {
     document.getElementById('person-notes').value = person.notes || '';
 
     document.getElementById('child-parent-id').value = String(person.id);
+    document.getElementById('spouse-person-id').value = String(person.id);
+    document.getElementById('parent-child-id').value = String(person.id);
 
     personForm.hidden = !person.can_edit;
     childForm.hidden = !person.can_edit;
+    spouseForm.hidden = !person.can_edit || Boolean(person.spouse_id);
+    parentForm.hidden = !person.can_edit;
     personReadonly.hidden = person.can_edit;
+
+    relationshipSummary.hidden = false;
+    relationshipSummary.innerHTML = `
+        <p><strong>Selected:</strong> ${escapeHtml(person.full_name)}</p>
+        <p><strong>Spouse:</strong> ${escapeHtml(person.spouse_name || 'Not linked yet')}</p>
+        <p><strong>Upper level:</strong> Use “Add parent above” on the current person. To add a grandfather, select the father after saving and repeat.</p>
+    `;
 
     if (person.can_edit) {
         treeStatus.textContent = `Selected ${person.full_name} for editing.`;

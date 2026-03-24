@@ -56,13 +56,17 @@ function migrate(PDO $pdo): void
             place_of_birth TEXT,
             notes TEXT,
             parent_id INTEGER,
+            spouse_id INTEGER,
             created_by INTEGER NOT NULL,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             FOREIGN KEY(parent_id) REFERENCES people(id) ON DELETE SET NULL,
+            FOREIGN KEY(spouse_id) REFERENCES people(id) ON DELETE SET NULL,
             FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE CASCADE
         )'
     );
+
+    ensure_column_exists($pdo, 'people', 'spouse_id', 'INTEGER');
 
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS share_links (
@@ -107,6 +111,20 @@ function migrate(PDO $pdo): void
             FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE SET NULL
         )'
     );
+}
+
+function ensure_column_exists(PDO $pdo, string $table, string $column, string $definition): void
+{
+    $statement = $pdo->query('PRAGMA table_info(' . $table . ')');
+    $columns = $statement->fetchAll();
+
+    foreach ($columns as $existingColumn) {
+        if (($existingColumn['name'] ?? null) === $column) {
+            return;
+        }
+    }
+
+    $pdo->exec('ALTER TABLE ' . $table . ' ADD COLUMN ' . $column . ' ' . $definition);
 }
 
 function now_iso(): string
@@ -300,6 +318,7 @@ function fetch_all_people_map(PDO $pdo): array
         $row['id'] = (int) $row['id'];
         $row['created_by'] = (int) $row['created_by'];
         $row['parent_id'] = $row['parent_id'] !== null ? (int) $row['parent_id'] : null;
+        $row['spouse_id'] = $row['spouse_id'] !== null ? (int) $row['spouse_id'] : null;
         $people[$row['id']] = $row;
     }
 
@@ -363,6 +382,10 @@ function build_tree_with_permissions(array $peopleMap, array $user, array $edita
     foreach ($peopleMap as $person) {
         $person['children'] = [];
         $person['can_edit'] = is_admin($user) || person_is_within_roots($person['id'], $peopleMap, $editableRootIds);
+        $person['spouse_name'] = null;
+        if ($person['spouse_id'] !== null && isset($peopleMap[$person['spouse_id']])) {
+            $person['spouse_name'] = $peopleMap[$person['spouse_id']]['full_name'];
+        }
         $nodes[$person['id']] = $person;
     }
 
@@ -423,8 +446,8 @@ function validate_person_payload(array $input): array
 function create_person_record(PDO $pdo, array $payload, int $createdBy, ?int $parentId): int
 {
     $statement = $pdo->prepare(
-        'INSERT INTO people (full_name, gender, birth_date, place_of_birth, notes, parent_id, created_by, created_at, updated_at)
-         VALUES (:full_name, :gender, :birth_date, :place_of_birth, :notes, :parent_id, :created_by, :created_at, :updated_at)'
+        'INSERT INTO people (full_name, gender, birth_date, place_of_birth, notes, parent_id, spouse_id, created_by, created_at, updated_at)
+         VALUES (:full_name, :gender, :birth_date, :place_of_birth, :notes, :parent_id, NULL, :created_by, :created_at, :updated_at)'
     );
     $statement->execute([
         'full_name' => $payload['full_name'],
@@ -439,6 +462,24 @@ function create_person_record(PDO $pdo, array $payload, int $createdBy, ?int $pa
     ]);
 
     return (int) $pdo->lastInsertId();
+}
+
+function fetch_person(PDO $pdo, int $personId): ?array
+{
+    $statement = $pdo->prepare('SELECT * FROM people WHERE id = :id LIMIT 1');
+    $statement->execute(['id' => $personId]);
+    $person = $statement->fetch();
+
+    if (!$person) {
+        return null;
+    }
+
+    $person['id'] = (int) $person['id'];
+    $person['created_by'] = (int) $person['created_by'];
+    $person['parent_id'] = $person['parent_id'] !== null ? (int) $person['parent_id'] : null;
+    $person['spouse_id'] = $person['spouse_id'] !== null ? (int) $person['spouse_id'] : null;
+
+    return $person;
 }
 
 function update_person_record(PDO $pdo, int $personId, array $payload): void
@@ -462,6 +503,53 @@ function update_person_record(PDO $pdo, int $personId, array $payload): void
         'updated_at' => now_iso(),
         'id' => $personId,
     ]);
+}
+
+function create_spouse_for_person(PDO $pdo, int $personId, array $payload, int $createdBy): int
+{
+    $person = fetch_person($pdo, $personId);
+    if ($person === null) {
+        throw new InvalidArgumentException('Selected person does not exist.');
+    }
+
+    if ($person['spouse_id'] !== null) {
+        throw new InvalidArgumentException('This person already has a spouse linked.');
+    }
+
+    $spouseId = create_person_record($pdo, $payload, $createdBy, null);
+
+    $statement = $pdo->prepare('UPDATE people SET spouse_id = :spouse_id, updated_at = :updated_at WHERE id = :id');
+    $statement->execute([
+        'spouse_id' => $spouseId,
+        'updated_at' => now_iso(),
+        'id' => $personId,
+    ]);
+    $statement->execute([
+        'spouse_id' => $personId,
+        'updated_at' => now_iso(),
+        'id' => $spouseId,
+    ]);
+
+    return $spouseId;
+}
+
+function create_parent_above_person(PDO $pdo, int $childId, array $payload, int $createdBy): int
+{
+    $child = fetch_person($pdo, $childId);
+    if ($child === null) {
+        throw new InvalidArgumentException('Selected person does not exist.');
+    }
+
+    $parentId = create_person_record($pdo, $payload, $createdBy, $child['parent_id']);
+
+    $statement = $pdo->prepare('UPDATE people SET parent_id = :parent_id, updated_at = :updated_at WHERE id = :id');
+    $statement->execute([
+        'parent_id' => $parentId,
+        'updated_at' => now_iso(),
+        'id' => $childId,
+    ]);
+
+    return $parentId;
 }
 
 function create_share_link(PDO $pdo, int $personId, int $createdBy): array

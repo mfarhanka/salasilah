@@ -397,6 +397,14 @@ label {
     background: rgba(47, 122, 67, 0.08);
 }
 
+.relationship-summary {
+    margin-bottom: 1rem;
+}
+
+.relationship-summary p {
+    margin: 0.35rem 0;
+}
+
 .share-result-label {
     margin-top: 0;
 }
