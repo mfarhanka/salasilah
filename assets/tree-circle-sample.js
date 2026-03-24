@@ -5,6 +5,13 @@ const canvas = document.getElementById('tree-canvas');
 const statusElement = document.getElementById('tree-status');
 const toolbarButtons = document.querySelectorAll('[data-action]');
 const treeData = window.circleTreeDemoData;
+const nodeModal = document.getElementById('node-modal');
+const nodeModalTitle = document.getElementById('node-modal-title');
+const nodeModalMeta = document.getElementById('node-modal-meta');
+const nodeModalClose = document.getElementById('node-modal-close');
+const modalPreview = document.getElementById('modal-preview');
+const modalActionButtons = document.querySelectorAll('[data-form-target]');
+const modalForms = document.querySelectorAll('.demo-form-panel');
 
 const viewportState = {
     scale: 1,
@@ -22,6 +29,8 @@ const dragState = {
     originY: 0,
 };
 
+let activeNodeRecord = null;
+
 function createSvgElement(tagName, attributes = {}) {
     const element = document.createElementNS(svgNamespace, tagName);
 
@@ -30,6 +39,69 @@ function createSvgElement(tagName, attributes = {}) {
     });
 
     return element;
+}
+
+function escapeHtml(value) {
+    return String(value)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+}
+
+function setActiveForm(panelName) {
+    modalActionButtons.forEach((button) => {
+        button.classList.toggle('active', button.dataset.formTarget === panelName);
+    });
+
+    modalForms.forEach((form) => {
+        form.classList.toggle('active', form.dataset.formPanel === panelName);
+    });
+}
+
+function getNodeMetaText(nodeRecord) {
+    const parts = [nodeRecord.roleLabel, nodeRecord.gender, nodeRecord.year].filter(Boolean);
+    return parts.join(' • ') || 'Family member';
+}
+
+function openNodeModal(nodeRecord, preferredPanel = 'parent') {
+    activeNodeRecord = nodeRecord;
+    nodeModalTitle.textContent = nodeRecord.name;
+    nodeModalMeta.textContent = getNodeMetaText(nodeRecord);
+
+    modalForms.forEach((form) => {
+        form.reset();
+        const targetInput = form.querySelector('input[name="target_name"]');
+        if (targetInput) {
+            targetInput.value = nodeRecord.name;
+        }
+    });
+
+    modalPreview.hidden = true;
+    modalPreview.innerHTML = '';
+    setActiveForm(preferredPanel);
+    nodeModal.hidden = false;
+    document.body.style.overflow = 'hidden';
+}
+
+function closeNodeModal() {
+    activeNodeRecord = null;
+    nodeModal.hidden = true;
+    modalPreview.hidden = true;
+    modalPreview.innerHTML = '';
+    document.body.style.overflow = '';
+}
+
+function attachNodeInteraction(group, nodeRecord, preferredPanel = 'parent') {
+    group.dataset.nodeName = nodeRecord.name;
+    group.addEventListener('pointerdown', (event) => {
+        event.stopPropagation();
+    });
+    group.addEventListener('click', (event) => {
+        event.stopPropagation();
+        openNodeModal(nodeRecord, preferredPanel);
+    });
 }
 
 function updateNodeTransforms() {
@@ -176,6 +248,12 @@ function renderSpouse(layer, node) {
     subtitle.textContent = ['Spouse', node.spouse.year].filter(Boolean).join(' • ');
 
     group.append(circle, label, subtitle);
+    attachNodeInteraction(group, {
+        name: node.spouse.name,
+        gender: node.gender === 'Female' ? 'Male' : 'Female',
+        year: node.spouse.year,
+        roleLabel: 'Spouse node',
+    }, 'child');
     layer.appendChild(group);
 }
 
@@ -213,6 +291,13 @@ function renderNodes(layer, nodes) {
         subtitle.textContent = describeNode(node);
 
         group.append(circle, label, subtitle);
+        attachNodeInteraction(group, {
+            id: node.id,
+            name: node.name,
+            gender: node.gender,
+            year: node.year,
+            roleLabel: node.depth === 0 ? 'Root person' : `Generation ${node.depth + 1}`,
+        });
         layer.appendChild(group);
         renderSpouse(layer, node);
     });
@@ -389,15 +474,61 @@ function handleWheel(event) {
     zoomAroundPoint(direction, event.offsetX, event.offsetY);
 }
 
+function handleModalActionSwitch(event) {
+    setActiveForm(event.currentTarget.dataset.formTarget);
+}
+
+function handleModalFormSubmit(event) {
+    event.preventDefault();
+    if (!activeNodeRecord) {
+        return;
+    }
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const actionType = form.dataset.formPanel;
+    const name = formData.get('full_name');
+    const targetName = formData.get('target_name');
+    const year = formData.get('birth_year');
+
+    modalPreview.hidden = false;
+    modalPreview.innerHTML = `Sample only: would add <strong>${escapeHtml(String(name || 'Unnamed person'))}</strong> as <strong>${escapeHtml(actionType)}</strong> for <strong>${escapeHtml(String(targetName || activeNodeRecord.name))}</strong>${year ? ` with year ${escapeHtml(String(year))}` : ''}.`;
+}
+
+function handleModalClick(event) {
+    const target = event.target;
+    if (target instanceof HTMLElement && target.dataset.closeModal === 'true') {
+        closeNodeModal();
+    }
+}
+
+function handleKeydown(event) {
+    if (event.key === 'Escape' && !nodeModal.hidden) {
+        closeNodeModal();
+    }
+}
+
 toolbarButtons.forEach((button) => {
     button.addEventListener('click', handleToolbarAction);
 });
+
+modalActionButtons.forEach((button) => {
+    button.addEventListener('click', handleModalActionSwitch);
+});
+
+modalForms.forEach((form) => {
+    form.addEventListener('submit', handleModalFormSubmit);
+});
+
+nodeModalClose?.addEventListener('click', closeNodeModal);
+nodeModal?.addEventListener('click', handleModalClick);
 
 canvas?.addEventListener('pointerdown', startDrag);
 window.addEventListener('pointermove', updateDrag);
 window.addEventListener('pointerup', endDrag);
 canvas?.addEventListener('pointerleave', endDrag);
 canvas?.addEventListener('wheel', handleWheel, { passive: false });
+window.addEventListener('keydown', handleKeydown);
 window.addEventListener('resize', renderTree);
 
 renderTree();
