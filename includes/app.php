@@ -378,19 +378,48 @@ function can_add_child(PDO $pdo, array $user, ?int $parentId): bool
 function build_tree_with_permissions(array $peopleMap, array $user, array $editableRootIds): array
 {
     $nodes = [];
+    $childCounts = [];
+
+    foreach ($peopleMap as $person) {
+        $parentId = $person['parent_id'] ?? null;
+        if ($parentId !== null) {
+            $childCounts[$parentId] = ($childCounts[$parentId] ?? 0) + 1;
+        }
+    }
 
     foreach ($peopleMap as $person) {
         $person['children'] = [];
         $person['can_edit'] = is_admin($user) || person_is_within_roots($person['id'], $peopleMap, $editableRootIds);
         $person['spouse_name'] = null;
+        $person['spouse'] = null;
+        $person['hide_as_standalone'] = false;
         if ($person['spouse_id'] !== null && isset($peopleMap[$person['spouse_id']])) {
-            $person['spouse_name'] = $peopleMap[$person['spouse_id']]['full_name'];
+            $spouse = $peopleMap[$person['spouse_id']];
+            $person['spouse_name'] = $spouse['full_name'];
+            $person['spouse'] = [
+                'id' => $spouse['id'],
+                'full_name' => $spouse['full_name'],
+                'gender' => $spouse['gender'],
+                'birth_date' => $spouse['birth_date'],
+                'place_of_birth' => $spouse['place_of_birth'],
+                'notes' => $spouse['notes'],
+            ];
+
+            $person['hide_as_standalone'] =
+                $person['parent_id'] === null
+                && ($childCounts[$person['id']] ?? 0) === 0
+                && ($spouse['spouse_id'] ?? null) === $person['id']
+                && $person['id'] > $spouse['id'];
         }
         $nodes[$person['id']] = $person;
     }
 
     foreach ($nodes as $personId => $person) {
         $parentId = $person['parent_id'];
+        if ($person['hide_as_standalone']) {
+            continue;
+        }
+
         if ($parentId !== null && isset($nodes[$parentId])) {
             $nodes[$parentId]['children'][] = &$nodes[$personId];
         }
@@ -399,6 +428,10 @@ function build_tree_with_permissions(array $peopleMap, array $user, array $edita
     $roots = [];
     foreach ($nodes as $personId => $person) {
         $parentId = $person['parent_id'];
+        if ($person['hide_as_standalone']) {
+            continue;
+        }
+
         if ($parentId === null || !isset($nodes[$parentId])) {
             $roots[] = &$nodes[$personId];
         }
@@ -531,6 +564,90 @@ function create_spouse_for_person(PDO $pdo, int $personId, array $payload, int $
     ]);
 
     return $spouseId;
+}
+
+function update_spouse_for_person(PDO $pdo, int $personId, array $payload): int
+{
+    $person = fetch_person($pdo, $personId);
+    if ($person === null) {
+        throw new InvalidArgumentException('Selected person does not exist.');
+    }
+
+    if ($person['spouse_id'] === null) {
+        throw new InvalidArgumentException('This person does not have a spouse linked yet.');
+    }
+
+    update_person_record($pdo, (int) $person['spouse_id'], $payload);
+
+    return (int) $person['spouse_id'];
+}
+
+function delete_spouse_for_person(PDO $pdo, int $personId): int
+{
+    $person = fetch_person($pdo, $personId);
+    if ($person === null) {
+        throw new InvalidArgumentException('Selected person does not exist.');
+    }
+
+    if ($person['spouse_id'] === null) {
+        throw new InvalidArgumentException('This person does not have a spouse linked yet.');
+    }
+
+    $spouseId = (int) $person['spouse_id'];
+
+    $statement = $pdo->prepare('UPDATE people SET spouse_id = NULL, updated_at = :updated_at WHERE id = :person_id OR id = :spouse_id');
+    $statement->execute([
+        'updated_at' => now_iso(),
+        'person_id' => $personId,
+        'spouse_id' => $spouseId,
+    ]);
+
+    $deleteStatement = $pdo->prepare('DELETE FROM people WHERE id = :id');
+    $deleteStatement->execute(['id' => $spouseId]);
+
+    return $spouseId;
+}
+
+function collect_branch_person_ids(array $peopleMap, int $personId): array
+{
+    $ids = [$personId];
+
+    foreach ($peopleMap as $candidate) {
+        if (($candidate['parent_id'] ?? null) === $personId) {
+            $ids = array_merge($ids, collect_branch_person_ids($peopleMap, (int) $candidate['id']));
+        }
+    }
+
+    return $ids;
+}
+
+function delete_person_branch(PDO $pdo, int $personId): array
+{
+    $peopleMap = fetch_all_people_map($pdo);
+    if (!isset($peopleMap[$personId])) {
+        throw new InvalidArgumentException('Selected person does not exist.');
+    }
+
+    $personName = (string) $peopleMap[$personId]['full_name'];
+    $branchIds = collect_branch_person_ids($peopleMap, $personId);
+    $spouseIds = [];
+
+    foreach ($branchIds as $branchId) {
+        $linkedSpouseId = $peopleMap[$branchId]['spouse_id'] ?? null;
+        if ($linkedSpouseId !== null && isset($peopleMap[$linkedSpouseId])) {
+            $spouseIds[] = (int) $linkedSpouseId;
+        }
+    }
+
+    $idsToDelete = array_values(array_unique(array_merge($branchIds, $spouseIds)));
+    $placeholders = implode(', ', array_fill(0, count($idsToDelete), '?'));
+    $statement = $pdo->prepare('DELETE FROM people WHERE id IN (' . $placeholders . ')');
+    $statement->execute($idsToDelete);
+
+    return [
+        'deleted_name' => $personName,
+        'deleted_count' => count($idsToDelete),
+    ];
 }
 
 function create_parent_above_person(PDO $pdo, int $childId, array $payload, int $createdBy): int

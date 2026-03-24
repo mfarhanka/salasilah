@@ -81,6 +81,7 @@ body.circle-demo-body {
 .demo-lead,
 .stage-hint,
 .tree-status,
+.tree-status-hint,
 .tree-legend li,
 .legend-swatch-row {
     color: var(--demo-muted);
@@ -255,6 +256,10 @@ body.circle-demo-body {
     cursor: pointer;
 }
 
+.tree-node.readonly {
+    cursor: default;
+}
+
 .tree-node-circle {
     stroke: rgba(73, 49, 21, 0.28);
     stroke-width: 2;
@@ -413,6 +418,10 @@ body.circle-demo-body {
     display: grid;
     gap: 0.45rem;
     color: var(--demo-muted);
+}
+
+.form-span-2 {
+    grid-column: 1 / -1;
 }
 
 .demo-form-panel input,

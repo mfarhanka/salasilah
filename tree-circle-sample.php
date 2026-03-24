@@ -3,100 +3,23 @@ declare(strict_types=1);
 
 require __DIR__ . '/includes/app.php';
 
-$sampleTree = [
-    'id' => 1,
-    'name' => 'Ahmad Rahman',
-    'gender' => 'Male',
-    'year' => '1948',
-    'spouse' => [
-        'name' => 'Zaharah Osman',
-        'year' => '1951',
-    ],
-    'children' => [
-        [
-            'id' => 2,
-            'name' => 'Farid Ahmad',
-            'gender' => 'Male',
-            'year' => '1972',
-            'spouse' => [
-                'name' => 'Nadia Salleh',
-                'year' => '1974',
-            ],
-            'children' => [
-                [
-                    'id' => 5,
-                    'name' => 'Iman Farid',
-                    'gender' => 'Female',
-                    'year' => '1998',
-                    'children' => [],
-                ],
-                [
-                    'id' => 6,
-                    'name' => 'Hakim Farid',
-                    'gender' => 'Male',
-                    'year' => '2001',
-                    'children' => [],
-                ],
-            ],
-        ],
-        [
-            'id' => 3,
-            'name' => 'Aida Ahmad',
-            'gender' => 'Female',
-            'year' => '1976',
-            'spouse' => [
-                'name' => 'Firdaus Ali',
-                'year' => '1975',
-            ],
-            'children' => [
-                [
-                    'id' => 7,
-                    'name' => 'Mika Aida',
-                    'gender' => 'Male',
-                    'year' => '2004',
-                    'children' => [],
-                ],
-            ],
-        ],
-        [
-            'id' => 4,
-            'name' => 'Sara Ahmad',
-            'gender' => 'Female',
-            'year' => '1981',
-            'children' => [
-                [
-                    'id' => 8,
-                    'name' => 'Dina Sara',
-                    'gender' => 'Female',
-                    'year' => '2008',
-                    'children' => [],
-                ],
-                [
-                    'id' => 9,
-                    'name' => 'Arif Sara',
-                    'gender' => 'Male',
-                    'year' => '2011',
-                    'children' => [],
-                ],
-            ],
-        ],
-    ],
-];
+$user = require_login();
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= e(page_title('Circle Tree Sample')); ?></title>
+    <title><?= e(page_title('Circle Tree')); ?></title>
+    <meta name="csrf-token" content="<?= e(csrf_token()); ?>">
     <link rel="stylesheet" href="<?= e(app_url('assets/tree-circle-sample.css')); ?>">
 </head>
 <body class="circle-demo-body">
     <main class="circle-demo-shell">
         <section class="circle-demo-copy">
-            <p class="demo-eyebrow">Prototype</p>
-            <h1>Circle Family Tree Sample</h1>
-            <p class="demo-lead">This page is isolated from the current dashboard. It uses fixed sample data to test a radial tree layout with circles, connector lines, and zoom controls before wiring it to real family records.</p>
+            <p class="demo-eyebrow">Live View</p>
+            <h1>Circle Family Tree</h1>
+            <p class="demo-lead">This page stays visually isolated from the existing dashboard, but it now reads and saves real family records through the same application API.</p>
             <div class="demo-actions">
                 <a class="demo-link" href="<?= e(app_url('dashboard.php')); ?>">Back to dashboard</a>
                 <a class="demo-link muted" href="<?= e(app_url('index.php')); ?>">Home</a>
@@ -127,6 +50,7 @@ $sampleTree = [
                         <li>Solid lines link parent to child.</li>
                         <li>Dashed lines show spouse links.</li>
                     </ul>
+                    <p class="tree-status-hint">Only editable branches can be changed here.</p>
                     <div class="legend-swatch-row">
                         <span class="legend-swatch root"></span>
                         <span>Root</span>
@@ -167,7 +91,7 @@ $sampleTree = [
                 <div class="modal-form-stack">
                     <form class="demo-form-panel active" data-form-panel="edit">
                         <h3>Edit family member</h3>
-                        <p class="form-copy">Update the selected person or spouse directly in this sample tree.</p>
+                        <p class="form-copy">Update the selected person or spouse and save it immediately to the live tree.</p>
                         <div class="modal-form-grid">
                             <label>
                                 Full name
@@ -181,10 +105,14 @@ $sampleTree = [
                                 </select>
                             </label>
                             <label>
-                                Birth year
-                                <input type="text" name="birth_year" placeholder="Example: 1978">
+                                Birth date
+                                <input type="date" name="birth_date">
                             </label>
                             <label>
+                                Place of birth
+                                <input type="text" name="place_of_birth" placeholder="Example: Johor Bahru">
+                            </label>
+                            <label class="form-span-2">
                                 Notes
                                 <input type="text" name="notes" placeholder="Optional note">
                             </label>
@@ -194,7 +122,7 @@ $sampleTree = [
 
                     <form class="demo-form-panel" data-form-panel="parent">
                         <h3>Add upper level</h3>
-                        <p class="form-copy">Insert a new parent directly above the selected person in this sample tree.</p>
+                        <p class="form-copy">Insert a new parent directly above the selected person and save it to the live tree.</p>
                         <div class="modal-form-grid">
                             <label>
                                 Parent full name
@@ -209,10 +137,14 @@ $sampleTree = [
                                 </select>
                             </label>
                             <label>
-                                Birth year
-                                <input type="text" name="birth_year" placeholder="Example: 1940">
+                                Birth date
+                                <input type="date" name="birth_date">
                             </label>
                             <label>
+                                Place of birth
+                                <input type="text" name="place_of_birth" placeholder="Example: Kuala Lumpur">
+                            </label>
+                            <label class="form-span-2">
                                 Notes
                                 <input type="text" name="notes" placeholder="Optional branch note">
                             </label>
@@ -222,7 +154,7 @@ $sampleTree = [
 
                     <form class="demo-form-panel" data-form-panel="spouse">
                         <h3>Add spouse</h3>
-                        <p class="form-copy">Create or replace a spouse record linked to the selected person.</p>
+                        <p class="form-copy">Create or update the spouse linked to the selected person in the live tree.</p>
                         <div class="modal-form-grid">
                             <label>
                                 Spouse full name
@@ -236,10 +168,14 @@ $sampleTree = [
                                 </select>
                             </label>
                             <label>
-                                Birth year
-                                <input type="text" name="birth_year" placeholder="Example: 1978">
+                                Birth date
+                                <input type="date" name="birth_date">
                             </label>
                             <label>
+                                Place of birth
+                                <input type="text" name="place_of_birth" placeholder="Example: Ipoh">
+                            </label>
+                            <label class="form-span-2">
                                 Notes
                                 <input type="text" name="notes" placeholder="Optional spouse note">
                             </label>
@@ -249,7 +185,7 @@ $sampleTree = [
 
                     <form class="demo-form-panel" data-form-panel="child">
                         <h3>Add child</h3>
-                        <p class="form-copy">Add a new child directly below the selected person.</p>
+                        <p class="form-copy">Add a new child directly below the selected person and save it to the live tree.</p>
                         <div class="modal-form-grid">
                             <label>
                                 Child full name
@@ -263,10 +199,14 @@ $sampleTree = [
                                 </select>
                             </label>
                             <label>
-                                Birth year
-                                <input type="text" name="birth_year" placeholder="Example: 2014">
+                                Birth date
+                                <input type="date" name="birth_date">
                             </label>
                             <label>
+                                Place of birth
+                                <input type="text" name="place_of_birth" placeholder="Example: Shah Alam">
+                            </label>
+                            <label class="form-span-2">
                                 Notes
                                 <input type="text" name="notes" placeholder="Optional branch note">
                             </label>
@@ -275,8 +215,8 @@ $sampleTree = [
                     </form>
 
                     <form class="demo-form-panel" data-form-panel="delete">
-                        <h3>Delete from sample tree</h3>
-                        <p class="form-copy" id="delete-form-copy">Remove the selected item from the sample tree.</p>
+                        <h3>Delete from live tree</h3>
+                        <p class="form-copy" id="delete-form-copy">Remove the selected item from the live tree.</p>
                         <button type="submit" class="toolbar-button danger">Delete selected item</button>
                     </form>
                 </div>
@@ -287,7 +227,15 @@ $sampleTree = [
     </main>
 
     <script>
-        window.circleTreeDemoData = <?= json_encode($sampleTree, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT); ?>;
+        window.circleTreeConfig = <?= json_encode([
+            'apiUrl' => app_url('api.php'),
+            'csrfToken' => csrf_token(),
+            'currentUser' => [
+                'id' => (int) $user['id'],
+                'is_admin' => (int) $user['is_admin'],
+                'name' => (string) $user['name'],
+            ],
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT); ?>;
     </script>
     <script src="<?= e(app_url('assets/tree-circle-sample.js')); ?>" defer></script>
 </body>
